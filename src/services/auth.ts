@@ -38,6 +38,7 @@ export const authService = {
   async logout() {
     const { error } = await db().auth.signOut();
     if (error) throw error;
+    sessionStorage.removeItem("tengo-recovery");
   },
   async callback() {
     const params = new URLSearchParams(location.search);
