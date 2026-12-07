@@ -1,0 +1,129 @@
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  Outlet,
+  Link,
+  useLocation,
+} from "react-router-dom";
+import { useAuth } from "../providers/AuthProvider";
+import { useWorkspace } from "../../hooks/useWorkspace";
+import { Loading, ErrorNotice } from "../../components/feedback/Feedback";
+import { configured } from "../../lib/supabase/client";
+import { AppLayout } from "../layouts/AppLayout";
+import { AuthPage } from "../../features/auth/AuthPage";
+import { CallbackPage } from "../../features/auth/CallbackPage";
+import { Dashboard } from "../../features/dashboard/Dashboard";
+import { Onboarding } from "../../features/onboarding/Onboarding";
+import { SettingsPage } from "../../features/settings/SettingsPage";
+import { AccountPage } from "../../features/settings/AccountPage";
+import { LanguagesPage } from "../../features/languages/LanguagesPage";
+import Library from "../../features/library/Library";
+import Practice from "../../features/practice/Practice";
+import AiTutor from "../../features/ai-tutor/AiTutor";
+import Statistics from "../../features/statistics/Statistics";
+import { ThemeSync } from "../providers/ThemeSync";
+function Protected() {
+  const { session, loading, failed } = useAuth();
+  if (loading) return <Loading />;
+  if (failed)
+    return (
+      <div className="status">
+        <ErrorNotice error={new Error()} retry={() => location.reload()} />
+        <Link to="/login">Đăng nhập lại</Link>
+      </div>
+    );
+  if (!session) return <Navigate to="/login" replace />;
+  return <WorkspaceGuard />;
+}
+function WorkspaceGuard() {
+  const query = useWorkspace();
+  const location = useLocation();
+  if (query.isPending) return <Loading />;
+  if (query.error)
+    return (
+      <div className="status">
+        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+        <Link to="/login">Về đăng nhập</Link>
+      </div>
+    );
+  if (!query.data.profile.display_name && location.pathname !== "/onboarding")
+    return <Navigate to="/onboarding" replace />;
+  return (
+    <>
+      <ThemeSync />
+      <Outlet />
+    </>
+  );
+}
+function MissingConfiguration() {
+  return (
+    <main className="setup-page">
+      <div className="wordmark">
+        Tengo <span>天語</span>
+      </div>
+      <p className="eyebrow">BEYOND WORDS.</p>
+      <h1>
+        Không gian học của bạn,
+        <br />
+        sắp sẵn sàng.
+      </h1>
+      <p>Ứng dụng cần kết nối Supabase để bảo vệ và đồng bộ dữ liệu.</p>
+      <section className="card">
+        <h2>Thiết lập môi trường</h2>
+        <ol>
+          <li>
+            Sao chép <code>.env.example</code> thành <code>.env.local</code>.
+          </li>
+          <li>
+            Điền <code>VITE_SUPABASE_URL</code> và{" "}
+            <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>.
+          </li>
+          <li>
+            Chạy migration trên Supabase thử nghiệm, cấu hình Auth redirect
+            URLs.
+          </li>
+          <li>Khởi động lại Vite.</li>
+        </ol>
+        <p>Hướng dẫn đầy đủ nằm trong README của dự án.</p>
+      </section>
+    </main>
+  );
+}
+export function Router() {
+  if (!configured) return <MissingConfiguration />;
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        {["login", "register", "forgot-password", "reset-password"].map((p) => (
+          <Route key={p} path={p} element={<AuthPage />} />
+        ))}
+        <Route path="/auth/callback" element={<CallbackPage />} />
+        <Route element={<Protected />}>
+          <Route path="/onboarding" element={<Onboarding />} />
+          <Route element={<AppLayout />}>
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/library" element={<Library />} />
+            <Route path="/practice" element={<Practice />} />
+            <Route path="/ai-tutor" element={<AiTutor />} />
+            <Route path="/statistics" element={<Statistics />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/settings/languages" element={<LanguagesPage />} />
+            <Route path="/settings/account" element={<AccountPage />} />
+          </Route>
+        </Route>
+        <Route
+          path="*"
+          element={
+            <main className="status">
+              <h1>404 · Không tìm thấy trang</h1>
+              <Link to="/dashboard">Về Dashboard</Link>
+            </main>
+          }
+        />
+      </Routes>
+    </BrowserRouter>
+  );
+}
