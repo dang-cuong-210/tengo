@@ -1,5 +1,7 @@
 # Knowledge Library UI — Phase 2.2
 
+This document records Phase 2.2. [Phase 2.3](knowledge-editor.md) enables creation, editing and confirmed soft deletion on top of these read views.
+
 The read-only Library uses the Phase 2.1 schema and services without a migration.
 
 ## Routes and behavior

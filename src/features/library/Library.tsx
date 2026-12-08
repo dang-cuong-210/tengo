@@ -32,11 +32,10 @@ export default function Library() {
           <p>Gìn giữ từng điều bạn học được.</p>
         </div>
         <div className="library-add">
-          <button className="primary" disabled aria-describedby="editor-coming">
+          <Link className="button primary" to="/library/new">
             <Plus size={18} aria-hidden="true" />
             Thêm mới
-          </button>
-          <small id="editor-coming">Sắp ra mắt</small>
+          </Link>
         </div>
       </header>
       <form
@@ -164,7 +163,7 @@ function LibraryHome({
         ) : (
           <LibraryEmpty
             title="Một thư viện đang chờ được viết"
-            text="Kiến thức bạn lưu cho không gian này sẽ xuất hiện tại đây. Trình thêm kiến thức sẽ có trong giai đoạn tiếp theo."
+            text="Kiến thức bạn lưu cho không gian này sẽ xuất hiện tại đây. Bắt đầu với nút Thêm mới."
           />
         )}
       </section>

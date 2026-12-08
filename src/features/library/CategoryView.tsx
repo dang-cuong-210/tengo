@@ -1,4 +1,5 @@
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { Plus } from "lucide-react";
 import { knowledgeKindSchema } from "../../lib/validation/knowledge";
 import { categories } from "./catalog";
 import { KnowledgeResults } from "./KnowledgeResults";
@@ -29,6 +30,15 @@ export default function CategoryView() {
           </h1>
           <p>Từng mảnh kiến thức, một hành trình dài.</p>
         </div>
+        <Link
+          className="button primary"
+          to={
+            parsed.success ? `/library/new?kind=${parsed.data}` : "/library/new"
+          }
+        >
+          <Plus size={18} aria-hidden="true" />
+          Thêm mới
+        </Link>
       </header>
       <KnowledgeResults kind={parsed.success ? parsed.data : undefined} />
     </>

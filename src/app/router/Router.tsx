@@ -30,6 +30,9 @@ const CategoryView = lazy(() => import("../../features/library/CategoryView"));
 const KnowledgeDetail = lazy(
   () => import("../../features/library/KnowledgeDetail"),
 );
+const KnowledgeEditor = lazy(
+  () => import("../../features/library/KnowledgeEditor"),
+);
 const CollectionsView = lazy(() =>
   import("../../features/library/CollectionsView").then((module) => ({
     default: module.CollectionsView,
@@ -136,6 +139,8 @@ export function Router() {
               }
             >
               <Route index element={<Library />} />
+              <Route path="new" element={<KnowledgeEditor />} />
+              <Route path="items/:id/edit" element={<KnowledgeEditor />} />
               <Route path="category/:kind" element={<CategoryView />} />
               <Route path="items/:id" element={<KnowledgeDetail />} />
               <Route path="collections" element={<CollectionsView />} />

@@ -1,6 +1,8 @@
 # Tengo — Beyond words.
 
-Personal Language Learning Hub · 天語 · Phase 1 Foundation.
+Personal Language Learning Hub · 天語 · Phase 2.3 Knowledge Editor.
+
+Library hỗ trợ tạo, xem, sửa và soft delete kiến thức theo workspace. Xem [Knowledge Editor](docs/knowledge-editor.md) và [Knowledge Database](docs/knowledge-database.md) để biết hợp đồng dữ liệu và cách kiểm thử.
 
 React + TypeScript strict + Vite + Tailwind CSS, React Router, Supabase Auth/PostgreSQL, Zod, TanStack Query và Lucide. UI ưu tiên iPhone; sidebar desktop, bottom navigation mobile, light/dark/system. Không có AI API, flashcards, FSRS hoặc số liệu học tập giả.
 
@@ -29,7 +31,7 @@ Mở `http://127.0.0.1:5173`. Khi thay đổi biến môi trường, khởi đ�
 
 ## Database thử nghiệm
 
-Migration: `supabase/migrations/20261207210608_foundation.sql`.
+Migrations: `supabase/migrations/20261207210608_foundation.sql` và `supabase/migrations/20261208090000_knowledge_library.sql`. Phase 2.3 không thêm migration.
 
 Với Docker và Supabase CLI đã cài:
 
@@ -43,14 +45,16 @@ npx supabase db reset --local
 
 Với hosted Supabase development, xem `npx supabase link --help` và `npx supabase db push --help`, xác minh project ref trước khi link/push. Chưa có project nào được link trong repository này. Không chạy migration vào production nếu chưa được chấp thuận.
 
-Chỉ có bốn bảng application:
+Có chín bảng application; bốn bảng Foundation:
 
-| Bảng | Mục đích |
-|---|---|
-| profiles | Tên, avatar, timestamps; khóa chính tham chiếu auth.users |
-| user_settings | Theme, timezone, interface language, active workspace |
-| languages | Workspace thuộc tài khoản, trình độ, thứ tự, trạng thái lưu trữ |
-| language_settings | Mục tiêu riêng, retention mặc định 0.90 |
+| Bảng              | Mục đích                                                        |
+| ----------------- | --------------------------------------------------------------- |
+| profiles          | Tên, avatar, timestamps; khóa chính tham chiếu auth.users       |
+| user_settings     | Theme, timezone, interface language, active workspace           |
+| languages         | Workspace thuộc tài khoản, trình độ, thứ tự, trạng thái lưu trữ |
+| language_settings | Mục tiêu riêng, retention mặc định 0.90                         |
+
+Năm bảng Knowledge là `knowledge_items`, `tags`, `knowledge_tags`, `collections`, `collection_items`. Xem [schema và relationships](docs/knowledge-database.md) cho constraints, RLS, chuẩn hóa trùng lặp và soft delete.
 
 Mọi bảng bật RLS. SELECT/INSERT/UPDATE chỉ cho owner; UPDATE có USING và WITH CHECK. Không cấp DELETE, quyền table cho anon, hoặc endpoint RPC cho PUBLIC/anon. Composite foreign key bảo vệ workspace và mục tiêu cùng owner. Constraints bảo vệ mã ngôn ngữ, mục tiêu, theme và timezone. updated_at tự động cập nhật. Archive/restore, reorder, tạo workspace và hoàn tất onboarding là transaction qua RPC `SECURITY INVOKER`, khóa theo tài khoản. Tạo profile/settings idempotent tại lần tải authenticated đầu tiên, không dùng trigger SECURITY DEFINER.
 
@@ -62,14 +66,14 @@ TypeScript database contract nằm tại `src/lib/supabase/database.types.ts`. C
 
 Supabase → Authentication → URL Configuration:
 
-* Site URL: origin chính xác của môi trường, ví dụ localhost hoặc domain preview được chỉ định.
-* Allow list các URL sau cho localhost và domain Vercel preview thực tế:
-  * `http://127.0.0.1:5173/auth/callback`
-  * `http://127.0.0.1:5173/auth/callback?next=reset-password`
-  * `http://localhost:5173/auth/callback`
-  * `http://localhost:5173/auth/callback?next=reset-password`
-  * `https://<your-preview-domain>/auth/callback`
-  * `https://<your-preview-domain>/auth/callback?next=reset-password`
+- Site URL: origin chính xác của môi trường, ví dụ localhost hoặc domain preview được chỉ định.
+- Allow list các URL sau cho localhost và domain Vercel preview thực tế:
+  - `http://127.0.0.1:5173/auth/callback`
+  - `http://127.0.0.1:5173/auth/callback?next=reset-password`
+  - `http://localhost:5173/auth/callback`
+  - `http://localhost:5173/auth/callback?next=reset-password`
+  - `https://<your-preview-domain>/auth/callback`
+  - `https://<your-preview-domain>/auth/callback?next=reset-password`
 
 Ứng dụng dùng PKCE; mở email xác minh/reset bằng cùng trình duyệt đã bắt đầu thao tác. SDK xử lý code khi khởi tạo client; callback đợi session trước khi điều hướng. Không nhận redirect tùy ý từ query string. Nếu email confirmation bật, đăng ký sẽ yêu cầu kiểm tra email. Cấu hình SMTP/provider thực tế và template redirect trước khi nghiệm thu email hosted. Chưa có Google/Apple OAuth.
 
@@ -77,15 +81,15 @@ Luồng: đăng ký → xác minh nếu bật → đăng nhập → initialize_a
 
 ## Kiến trúc
 
-* `src/app`: providers, route guards, layout chung.
-* `src/features`: auth/onboarding/dashboard/languages/settings; Library/Practice/AI Tutor/Statistics có empty state rõ đang phát triển.
-* `src/services`: auth, workspace API và ánh xạ lỗi an toàn. UI không gọi Supabase trực tiếp.
-* `src/hooks`: typed TanStack Query hooks, cache tách theo user; sign-out xóa cache.
-* `src/lib`: Supabase client/types và Zod validation.
-* `src/components`: form/navigation/loading/error boundary dùng chung.
-* `src/styles/global.css`: semantic tokens, responsive và safe areas. Màu muted nội dung được làm đậm hơn palette tham chiếu để tăng tương phản.
-* `tests/e2e`: browser tests với **network fixture chỉ trong tests**.
-* `supabase/tests`: PostgreSQL integration và kiểm tra RLS thực thi SQL.
+- `src/app`: providers, route guards, layout chung.
+- `src/features`: auth/onboarding/dashboard/languages/settings và Library/Knowledge Editor; Practice/AI Tutor/Statistics có empty state rõ đang phát triển.
+- `src/services`: auth, workspace, knowledge/tags/collections API và ánh xạ lỗi an toàn. UI không gọi Supabase trực tiếp.
+- `src/hooks`: typed TanStack Query hooks, cache tách theo user; sign-out xóa cache.
+- `src/lib`: Supabase client/types và Zod validation.
+- `src/components`: form/navigation/loading/error boundary dùng chung.
+- `src/styles/global.css`: semantic tokens, responsive và safe areas. Màu muted nội dung được làm đậm hơn palette tham chiếu để tăng tương phản.
+- `tests/e2e`: browser tests với **network fixture chỉ trong tests**.
+- `supabase/tests`: PostgreSQL integration và kiểm tra RLS thực thi SQL.
 
 Active workspace được lưu trong user_settings; archive workspace đang học tự chuyển sang workspace khác hoặc null. Khôi phục workspace đầu tiên sẽ chọn lại nếu hiện chưa có workspace. Cài đặt được đọc lại khi focus cửa sổ/refresh; không dùng Supabase Realtime trong Phase 1. Timezone cập nhật theo thiết bị khi tải workspace.
 

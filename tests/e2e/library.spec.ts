@@ -268,7 +268,9 @@ test("real counts, category navigation, full detail, tags and read-only collecti
   await expect(
     page.getByRole("heading", { name: "Thư viện", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Thêm mới" })).toBeDisabled();
+  await expect(
+    page.getByRole("link", { name: "Thêm mới", exact: true }),
+  ).toHaveAttribute("href", "/library/new");
   await expect(page.locator(".library-all .category-count")).toHaveText("1");
   await page
     .locator(".library-category")
@@ -360,7 +362,7 @@ test("error retry and invalid deep links", async ({ page }) => {
   ).toBeVisible();
 });
 for (const width of [320, 390, 430, 768, 1440])
-  test(`library responsive, theme and read-only detail at ${width}px`, async ({
+  test(`library responsive, theme and detail actions at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -390,10 +392,13 @@ for (const width of [320, 390, 430, 768, 1440])
       ),
     ).toBe(true);
     await expect(
-      page.getByRole("button", { name: /Chỉnh sửa|Xóa/ }),
-    ).toHaveCount(0);
+      page.getByRole("link", { name: "Chỉnh sửa", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Xóa", exact: true }),
+    ).toBeVisible();
   });
-test("empty library and collections explain unavailable creation", async ({
+test("empty library and collections render the correct states", async ({
   page,
 }) => {
   await libraryFixture(page, { empty: true });

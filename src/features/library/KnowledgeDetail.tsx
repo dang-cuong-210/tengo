@@ -6,6 +6,7 @@ import { libraryIdSchema } from "../../lib/validation/knowledge";
 import { libraryService } from "../../services/library";
 import { useLibraryContext } from "./LibraryLayout";
 import { categories, formatDate, reading } from "./catalog";
+import { KnowledgeActions } from "./KnowledgeActions";
 import {
   LibraryBack,
   LibraryEmpty,
@@ -63,6 +64,7 @@ export default function KnowledgeDetail() {
       <LibraryBack to={`/library/category/${item.kind}`}>
         {meta.label}
       </LibraryBack>
+      <KnowledgeActions key={item.id} item={item} />
       <article className="knowledge-detail">
         <header className="knowledge-detail-header">
           <span
