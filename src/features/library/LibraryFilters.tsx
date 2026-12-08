@@ -39,22 +39,6 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
     filters = readFilters(params);
   const metadata = useLibraryMetadata();
   const [historyEpoch, setHistoryEpoch] = useState(0);
-  useEffect(() => {
-    let frame = 0;
-    const restore = () => {
-      cancelAnimationFrame(frame);
-      // Browsers restore native checkbox properties after popstate dispatch.
-      // Remount just the inputs on the next frame so URL state wins afterward.
-      frame = requestAnimationFrame(() =>
-        setHistoryEpoch((value) => value + 1),
-      );
-    };
-    window.addEventListener("popstate", restore);
-    return () => {
-      window.removeEventListener("popstate", restore);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
   const url = params.toString();
   const [selection, setSelection] = useState({ url, ids: filters.tagIds });
   if (selection.url !== url) setSelection({ url, ids: filters.tagIds });
@@ -68,6 +52,29 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
   const setDraft = (draft: string) => setInput({ url: filters.search, draft });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const composing = useRef(false);
+  useEffect(() => {
+    let frame = 0;
+    const restore = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer.current);
+      const current = new URLSearchParams(window.location.search);
+      const restored = readFilters(current);
+      // A rapid Back can skip the intermediate router render entirely. Reset
+      // local event feedback explicitly even when the rendered URL is unchanged.
+      setSelection({ url: current.toString(), ids: restored.tagIds });
+      setInput({ url: restored.search, draft: restored.search });
+      // Browsers restore native checkbox properties after popstate dispatch.
+      // Remount just the inputs on the next frame so URL state wins afterward.
+      frame = requestAnimationFrame(() =>
+        setHistoryEpoch((value) => value + 1),
+      );
+    };
+    window.addEventListener("popstate", restore);
+    return () => {
+      window.removeEventListener("popstate", restore);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   useEffect(() => {
     clearTimeout(timer.current);
     return () => clearTimeout(timer.current);
