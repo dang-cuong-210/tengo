@@ -111,7 +111,7 @@ Playwright chạy SDK và UI thật, chặn API bằng fixture ở biên network
 
 Nếu chạy trong sandbox thay đổi cache browser theo process, đặt `PLAYWRIGHT_BROWSERS_PATH` đến thư mục ổn định rồi cài browser và chạy tests với cùng biến đó.
 
-GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, build và Playwright trên repository `dang-cuong-210/tengo`. Build tạo artifact Vite; không deploy Production.
+GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, build và toàn bộ E2E Chromium; các luồng Search/Tags/Collections được kiểm tra thêm bằng WebKit. Build tạo artifact Vite; không deploy Production.
 
 ## Vercel preview và GitHub
 
