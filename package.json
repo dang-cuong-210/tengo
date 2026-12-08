@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:db": "node supabase/tests/integration.mjs",
+    "test:db": "node supabase/tests/integration.mjs && node supabase/tests/knowledge.mjs",
     "test:e2e": "playwright test",
     "preview": "vite preview --host 127.0.0.1"
   },

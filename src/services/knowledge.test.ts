@@ -1,0 +1,259 @@
+// Exercise service -> actual Supabase SDK -> HTTP boundary. All HTTP responses
+// below are local fixtures; database behavior/RLS is tested separately in PGlite.
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../lib/supabase/database.types";
+import { knowledgeService } from "./knowledge";
+import { tagService } from "./tags";
+import { collectionService } from "./collections";
+import { duplicateService } from "./duplicates";
+import { KnowledgeDuplicateError } from "./libraryScope";
+const { getClient } = vi.hoisted(() => ({ getClient: vi.fn() }));
+vi.mock("../lib/supabase/client", () => ({ db: getClient }));
+const uid = "11111111-1111-4111-8111-111111111111",
+  workspace = "22222222-2222-4222-8222-222222222222",
+  id = "33333333-3333-4333-8333-333333333333",
+  categoryId = "44444444-4444-4444-8444-444444444444";
+const input = {
+  kind: "vocabulary" as const,
+  title: "語",
+  meaning: "word",
+  attributes: { reading: "ご" },
+};
+const common = {
+  id,
+  user_id: uid,
+  language_id: workspace,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+  deleted_at: null,
+};
+const knowledge = {
+  ...common,
+  ...input,
+  notes: "",
+  normalized_title: "語",
+  search_vector: "'語':1",
+};
+type RequestRecord = {
+  url: URL;
+  method: string;
+  body: Record<string, unknown> | null;
+  headers: Headers;
+};
+let client: SupabaseClient<Database>,
+  requests: RequestRecord[],
+  failure: { status: number; code: string } | null;
+beforeEach(async () => {
+  requests = [];
+  failure = null;
+  client = createClient<Database>(
+    "https://library.example.test",
+    "sb_publishable_local_fixture_only",
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async (url, init) => {
+          const req = {
+            url: new URL(String(url)),
+            method: init?.method ?? "GET",
+            body: init?.body ? JSON.parse(String(init.body)) : null,
+            headers: new Headers(init?.headers),
+          };
+          requests.push(req);
+          if (req.url.pathname === "/auth/v1/user")
+            return Response.json({
+              id: uid,
+              aud: "authenticated",
+              role: "authenticated",
+              email: "test@example.test",
+              app_metadata: {},
+              user_metadata: {},
+              created_at: common.created_at,
+            });
+          if (failure)
+            return Response.json(
+              { code: failure.code, message: "fixture failure" },
+              { status: failure.status },
+            );
+          if (req.url.pathname.includes("/rpc/"))
+            return Response.json([knowledge]);
+          const table = req.url.pathname.split("/").at(-1);
+          const entity =
+            table === "knowledge_items"
+              ? knowledge
+              : table === "tags"
+                ? { ...common, name: "N5", color: null, normalized_name: "n5" }
+                : table === "collections"
+                  ? {
+                      ...common,
+                      name: "Beginner",
+                      description: "",
+                      sort_order: 0,
+                      normalized_name: "beginner",
+                    }
+                  : table === "knowledge_tags"
+                    ? { ...common, knowledge_item_id: id, tag_id: categoryId }
+                    : {
+                        ...common,
+                        knowledge_item_id: id,
+                        collection_id: categoryId,
+                        position: 0,
+                      };
+          const result = { ...entity, ...(req.body ?? {}) };
+          return Response.json(
+            req.headers.get("accept")?.includes("object") ? result : [result],
+          );
+        },
+      },
+    },
+  );
+  const encode = (v: object) =>
+    btoa(JSON.stringify(v))
+      .replaceAll("=", "")
+      .replaceAll("+", "-")
+      .replaceAll("/", "_");
+  await client.auth.setSession({
+    access_token: `${encode({ alg: "HS256" })}.${encode({ sub: uid, exp: Math.floor(Date.now() / 1000) + 3600, aud: "authenticated" })}.fixture`,
+    refresh_token: "fixture-only",
+  });
+  requests = [];
+  getClient.mockReturnValue(client);
+});
+const rest = () =>
+  requests.filter((r) => r.url.pathname.startsWith("/rest/v1/"));
+const scoped = (r: RequestRecord) => {
+  expect(r.url.searchParams.get("user_id")).toBe("eq." + uid);
+  expect(r.url.searchParams.get("language_id")).toBe("eq." + workspace);
+};
+describe("knowledge services at the HTTP boundary", () => {
+  it("creates only validated fields, deriving ownership from the authenticated user", async () => {
+    const row = await knowledgeService.create(workspace, input);
+    expect(row.kind).toBe("vocabulary");
+    const req = rest()[0];
+    expect(req.method).toBe("POST");
+    expect(req.body).toMatchObject({
+      user_id: uid,
+      language_id: workspace,
+      title: "語",
+    });
+    expect(req.body).not.toHaveProperty("normalized_title");
+  });
+  it("rejects invalid payloads and IDs before sending any request", async () => {
+    await expect(
+      knowledgeService.create(workspace, {
+        ...input,
+        user_id: "spoof",
+      } as never),
+    ).rejects.toThrow();
+    await expect(knowledgeService.get("not-a-uuid", id)).rejects.toThrow();
+    expect(requests).toHaveLength(0);
+  });
+  it("filters search, kind, pagination and live records within the user/workspace", async () => {
+    await knowledgeService.list(workspace, {
+      kind: "vocabulary",
+      search: "cat",
+      offset: 5,
+      limit: 10,
+    });
+    const req = rest()[0];
+    scoped(req);
+    expect(req.url.searchParams.get("deleted_at")).toBe("is.null");
+    expect(req.url.searchParams.get("kind")).toBe("eq.vocabulary");
+    expect(req.url.searchParams.get("search_vector")).toBe("wfts(simple).cat");
+    expect(req.url.searchParams.get("offset")).toBe("5");
+    expect(req.url.searchParams.get("limit")).toBe("10");
+  });
+  it("scopes get/update/delete/restore and never sends hard DELETE", async () => {
+    await knowledgeService.get(workspace, id);
+    await knowledgeService.update(workspace, id, {
+      ...input,
+      title: "New title",
+    });
+    await knowledgeService.softDelete(workspace, id);
+    await knowledgeService.restore(workspace, id);
+    for (const req of rest()) {
+      scoped(req);
+      expect(req.url.searchParams.get("id")).toBe("eq." + id);
+      expect(req.method).not.toBe("DELETE");
+    }
+    expect(rest()[2].body?.deleted_at).toEqual(expect.any(String));
+    expect(rest()[3].body?.deleted_at).toBeNull();
+    expect(rest()[3].url.searchParams.get("deleted_at")).toBe("not.is.null");
+  });
+  it("translates a race-time unique violation and preserves security failures", async () => {
+    failure = { status: 409, code: "23505" };
+    await expect(
+      knowledgeService.create(workspace, input),
+    ).rejects.toBeInstanceOf(KnowledgeDuplicateError);
+    failure = { status: 403, code: "42501" };
+    await expect(knowledgeService.get(workspace, id)).rejects.toMatchObject({
+      code: "42501",
+    });
+  });
+  it("uses the authoritative duplicate RPC with workspace, kind, title and exclusion", async () => {
+    expect(
+      await duplicateService.find(workspace, {
+        kind: "vocabulary",
+        title: "ＴＥＳＴ",
+        excludeId: id,
+      }),
+    ).toHaveLength(1);
+    expect(rest()[0].url.pathname).toBe(
+      "/rest/v1/rpc/find_knowledge_duplicates",
+    );
+    expect(rest()[0].body).toEqual({
+      p_language_id: workspace,
+      p_kind: "vocabulary",
+      p_title: "ＴＥＳＴ",
+      p_exclude_id: id,
+    });
+  });
+  it("does not access personal tables when no authenticated user exists", async () => {
+    await client.auth.signOut({ scope: "local" });
+    requests = [];
+    await expect(knowledgeService.list(workspace)).rejects.toBeDefined();
+    expect(rest()).toHaveLength(0);
+  });
+  it("supports owner-scoped category CRUD, tombstones and restore", async () => {
+    for (const service of [tagService, collectionService]) {
+      await service.create(workspace, { name: "Category" });
+      await service.get(workspace, id);
+      await service.list(workspace);
+      await service.update(workspace, id, { name: "Changed" });
+      await service.softDelete(workspace, id);
+      await service.restore(workspace, id);
+    }
+    for (const req of rest()) {
+      if (req.method === "POST")
+        expect(req.body).toMatchObject({
+          user_id: uid,
+          language_id: workspace,
+        });
+      else scoped(req);
+      expect(req.method).not.toBe("DELETE");
+    }
+  });
+  it("scopes tag and ordered collection relationships and supports history reads", async () => {
+    await tagService.attach(workspace, id, categoryId);
+    await tagService.detach(workspace, id, categoryId);
+    await tagService.listForItem(workspace, id, { includeDeleted: true });
+    await collectionService.addItem(workspace, categoryId, id, 3);
+    await collectionService.setPosition(workspace, categoryId, id, 4);
+    await collectionService.removeItem(workspace, categoryId, id);
+    await collectionService.listItems(workspace, categoryId);
+    for (const req of rest()) {
+      if (req.method === "POST")
+        expect(req.body).toMatchObject({
+          user_id: uid,
+          language_id: workspace,
+          knowledge_item_id: id,
+        });
+      else scoped(req);
+    }
+    expect(rest()[2].url.searchParams.has("deleted_at")).toBe(false);
+    expect(rest()[3].body?.position).toBe(3);
+    expect(rest()[4].body?.position).toBe(4);
+    expect(rest()[6].url.searchParams.get("order")).toBe("position.asc,id.asc");
+  });
+});

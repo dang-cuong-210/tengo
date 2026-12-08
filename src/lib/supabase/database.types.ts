@@ -1,6 +1,13 @@
 // Keep in sync with migrations. Replace with `supabase gen types typescript`
 // after connecting the intended development project.
 import type { Profile, Settings, Language, Goals } from "../../types/domain";
+import type {
+  KnowledgeItemRow,
+  Tag,
+  Collection,
+  KnowledgeTag,
+  CollectionItem,
+} from "../../types/knowledge";
 export type Json =
   | string
   | number
@@ -19,6 +26,21 @@ type Table<T> = {
   };
   Relationships: [];
 };
+type LibraryTable<
+  Row,
+  Required extends keyof Row,
+  Generated extends keyof Row = never,
+> = {
+  Row: { [K in keyof Row]: Row[K] };
+  Insert: Pick<Row, Required> & Partial<Omit<Row, Required | Generated>>;
+  Update: Partial<
+    Omit<
+      Row,
+      Generated | "id" | "user_id" | "language_id" | "created_at" | "updated_at"
+    >
+  >;
+  Relationships: [];
+};
 export interface Database {
   public: {
     Tables: {
@@ -26,9 +48,37 @@ export interface Database {
       user_settings: Table<Settings>;
       languages: Table<Language>;
       language_settings: Table<Goals>;
+      knowledge_items: LibraryTable<
+        KnowledgeItemRow,
+        "language_id" | "kind" | "title" | "attributes",
+        "normalized_title" | "search_vector"
+      >;
+      tags: LibraryTable<Tag, "language_id" | "name", "normalized_name">;
+      collections: LibraryTable<
+        Collection,
+        "language_id" | "name",
+        "normalized_name"
+      >;
+      knowledge_tags: LibraryTable<
+        KnowledgeTag,
+        "language_id" | "knowledge_item_id" | "tag_id"
+      >;
+      collection_items: LibraryTable<
+        CollectionItem,
+        "language_id" | "knowledge_item_id" | "collection_id"
+      >;
     };
     Views: Record<string, never>;
     Functions: {
+      find_knowledge_duplicates: {
+        Args: {
+          p_language_id: string;
+          p_kind: string;
+          p_title: string;
+          p_exclude_id?: string | null;
+        };
+        Returns: KnowledgeItemRow[];
+      };
       initialize_account: { Args: Record<string, never>; Returns: undefined };
       create_language: {
         Args: { p_language: Json; p_goals: Json };

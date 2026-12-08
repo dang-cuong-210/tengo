@@ -47,11 +47,11 @@ try {
       await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8"),
     );
   await ok(
-    "clean migration: four tables, RLS enabled, no SECURITY DEFINER",
+    "Foundation regression: four original tables, RLS enabled, no SECURITY DEFINER",
     async () => {
       const tables = (
         await query(
-          "select tablename,rowsecurity from pg_tables where schemaname='public'",
+          "select tablename,rowsecurity from pg_tables where schemaname='public' and tablename in ('profiles','user_settings','languages','language_settings')",
         )
       ).rows;
       assert.equal(tables.length, 4);
