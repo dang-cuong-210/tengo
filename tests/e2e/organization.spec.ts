@@ -158,6 +158,23 @@ test("many tags and collections can be attached and detached without duplicating
     "Nhật ngữ",
   );
 });
+test("failed relationship writes restore the checkbox and original data", async ({
+  page,
+}) => {
+  const state = await organizationFixture(page);
+  await page.goto(`/library/items/${state.first.id}`);
+  await page.getByText("Gắn tags & bộ sưu tập", { exact: true }).click();
+  state.failWrites("42501");
+  await page.getByRole("checkbox", { name: "N5", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page.getByRole("checkbox", { name: "N5", exact: true }),
+  ).toBeChecked();
+  await expect(page.locator("article .library-tags")).toContainText("N5");
+  state.failWrites();
+  await page.getByRole("checkbox", { name: "N5", exact: true }).uncheck();
+  await expect(page.locator("article .library-tags")).not.toContainText("N5");
+});
 test("manual collection positions persist and removal asks for confirmation", async ({
   page,
 }) => {

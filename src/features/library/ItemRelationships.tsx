@@ -8,6 +8,11 @@ import { useLibraryContext } from "./LibraryLayout";
 import { useLibraryMetadata } from "./LibraryFilters";
 import { metadataError } from "./MetadataManager";
 import { LibraryError, LibraryLoading } from "./LibraryUI";
+type RelationshipChange = {
+  type: "tag" | "collection";
+  id: string;
+  checked: boolean;
+};
 export function ItemRelationships({
   itemId,
   tags,
@@ -21,16 +26,9 @@ export function ItemRelationships({
     cache = useQueryClient(),
     metadata = useLibraryMetadata();
   const [search, setSearch] = useState("");
+  const [pending, setPending] = useState<RelationshipChange | null>(null);
   const mutation = useMutation({
-    mutationFn: async ({
-      type,
-      id,
-      checked,
-    }: {
-      type: "tag" | "collection";
-      id: string;
-      checked: boolean;
-    }) => {
+    mutationFn: async ({ type, id, checked }: RelationshipChange) => {
       if (type === "tag")
         return checked
           ? tagService.attach(scope.workspaceId, itemId, id)
@@ -39,21 +37,38 @@ export function ItemRelationships({
         ? collectionService.addItem(scope.workspaceId, id, itemId)
         : collectionService.removeItem(scope.workspaceId, id, itemId);
     },
-    onSettled: () =>
-      cache.invalidateQueries({
-        queryKey: ["library", scope.userId, scope.workspaceId],
-      }),
+    onSettled: async (_data, error) => {
+      try {
+        await cache.invalidateQueries({
+          queryKey: ["library", scope.userId, scope.workspaceId],
+        });
+      } finally {
+        if (error) setPending(null);
+      }
+    },
   });
+  // Keep the immediate choice until the parent has rendered the confirmed
+  // refetch. Query observer delivery can lag invalidateQueries' promise.
+  if (pending && !mutation.isPending) {
+    const confirmed =
+      pending.type === "tag"
+        ? tags.some((row) => row.id === pending.id)
+        : collections.some((row) => row.id === pending.id);
+    if (confirmed === pending.checked) setPending(null);
+  }
+  const change = (value: RelationshipChange) => {
+    if (pending) return;
+    // React Query batches observer notifications; reflect the user's action in
+    // this event before the browser restores a controlled checkbox's value.
+    setPending(value);
+    mutation.mutate(value);
+  };
   const selected = (
     type: "tag" | "collection",
     id: string,
     current: boolean,
   ) =>
-    mutation.isPending &&
-    mutation.variables?.type === type &&
-    mutation.variables.id === id
-      ? mutation.variables.checked
-      : current;
+    pending?.type === type && pending.id === id ? pending.checked : current;
   return (
     <details className="card library-filter-panel">
       <summary>Gắn tags & bộ sưu tập</summary>
@@ -90,14 +105,14 @@ export function ItemRelationships({
                   <label key={tag.id}>
                     <input
                       type="checkbox"
-                      disabled={mutation.isPending}
+                      disabled={pending !== null}
                       checked={selected(
                         "tag",
                         tag.id,
                         tags.some((row) => row.id === tag.id),
                       )}
                       onChange={(e) =>
-                        mutation.mutate({
+                        change({
                           type: "tag",
                           id: tag.id,
                           checked: e.target.checked,
@@ -121,14 +136,14 @@ export function ItemRelationships({
                 <label key={collection.id}>
                   <input
                     type="checkbox"
-                    disabled={mutation.isPending}
+                    disabled={pending !== null}
                     checked={selected(
                       "collection",
                       collection.id,
                       collections.some((row) => row.id === collection.id),
                     )}
                     onChange={(e) =>
-                      mutation.mutate({
+                      change({
                         type: "collection",
                         id: collection.id,
                         checked: e.target.checked,
@@ -141,7 +156,7 @@ export function ItemRelationships({
             </div>
             <Link to="/library/collections">Quản lý bộ sưu tập</Link>
           </fieldset>
-          {mutation.isPending && <p role="status">Đang cập nhật liên kết…</p>}
+          {pending !== null && <p role="status">Đang cập nhật liên kết…</p>}
           {mutation.isError && (
             <p className="error" role="alert">
               {metadataError(mutation.error)}
