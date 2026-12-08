@@ -1,5 +1,6 @@
+import { ItemRelationships } from "./ItemRelationships";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import type { KnowledgeItem } from "../../types/knowledge";
 import { libraryIdSchema } from "../../lib/validation/knowledge";
@@ -14,6 +15,12 @@ import {
   LibraryLoading,
 } from "./LibraryUI";
 export default function KnowledgeDetail() {
+  const location = useLocation();
+  const returnTo =
+    typeof location.state?.libraryReturn === "string" &&
+    /^\/library(?:[/?]|$)/.test(location.state.libraryReturn)
+      ? location.state.libraryReturn
+      : undefined;
   const { id } = useParams(),
     { userId, workspaceId, language, timezone } = useLibraryContext();
   const valid = libraryIdSchema.safeParse(id).success;
@@ -61,10 +68,10 @@ export default function KnowledgeDetail() {
     pronunciation = reading(item);
   return (
     <>
-      <LibraryBack to={`/library/category/${item.kind}`}>
-        {meta.label}
+      <LibraryBack to={returnTo ?? `/library/category/${item.kind}`}>
+        {returnTo ? "Quay lại kết quả" : meta.label}
       </LibraryBack>
-      <KnowledgeActions key={item.id} item={item} />
+      <KnowledgeActions key={`actions:${item.id}`} item={item} />
       <article className="knowledge-detail">
         <header className="knowledge-detail-header">
           <span
@@ -98,7 +105,13 @@ export default function KnowledgeDetail() {
             {tags.length ? (
               <ul className="library-tags">
                 {tags.map((tag) => (
-                  <li key={tag.id}>{tag.name}</li>
+                  <li key={tag.id}>
+                    <span
+                      className="tag-dot"
+                      style={{ backgroundColor: tag.color ?? "var(--primary)" }}
+                    />
+                    {tag.name}
+                  </li>
                 ))}
               </ul>
             ) : (
@@ -124,6 +137,12 @@ export default function KnowledgeDetail() {
           </section>
         </div>
       </article>
+      <ItemRelationships
+        key={`relationships:${item.id}`}
+        itemId={item.id}
+        tags={tags}
+        collections={collections}
+      />
     </>
   );
 }

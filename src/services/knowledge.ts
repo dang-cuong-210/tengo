@@ -15,7 +15,7 @@ import {
   knowledgeResult,
 } from "./libraryScope";
 import { librarySearchFilter } from "./librarySearch";
-import type { KnowledgeKind } from "../types/knowledge";
+import type { KnowledgeKind, KnowledgeItemRow } from "../types/knowledge";
 export const knowledgeService = {
   async counts(workspaceId: string): Promise<Record<KnowledgeKind, number>> {
     const { client, userId, languageId } = await libraryScope(workspaceId);
@@ -84,14 +84,42 @@ export const knowledgeService = {
     );
   },
   async list(workspaceId: string, options: KnowledgeListOptions = {}) {
-    const { limit, offset, includeDeleted, kind, search, searchMode, sortBy } =
-      knowledgeListSchema.parse(options);
+    const {
+      limit,
+      offset,
+      includeDeleted,
+      kind,
+      search,
+      searchMode,
+      sortBy,
+      ascending,
+      tagIds,
+      collectionId,
+    } = knowledgeListSchema.parse(options);
     const { client, userId, languageId } = await libraryScope(workspaceId);
+    // Empty inner embeds constrain the parent before pagination. One alias per
+    // tag gives AND semantics without truncating relationship IDs client-side.
+    const tags = [...new Set(tagIds)];
+    const embeds = tags.map((_, i) => `filter_tag_${i}:knowledge_tags!inner()`);
+    if (collectionId) embeds.push("filter_collection:collection_items!inner()");
     let query = client
       .from("knowledge_items")
-      .select()
+      .select(["*", ...embeds].join(","))
       .eq("user_id", userId)
       .eq("language_id", languageId);
+    tags.forEach((id, i) => {
+      query = query
+        .eq(`filter_tag_${i}.tag_id`, id)
+        .eq(`filter_tag_${i}.user_id`, userId)
+        .eq(`filter_tag_${i}.language_id`, languageId)
+        .is(`filter_tag_${i}.deleted_at`, null);
+    });
+    if (collectionId)
+      query = query
+        .eq("filter_collection.collection_id", collectionId)
+        .eq("filter_collection.user_id", userId)
+        .eq("filter_collection.language_id", languageId)
+        .is("filter_collection.deleted_at", null);
     if (!includeDeleted) query = query.is("deleted_at", null);
     if (kind) query = query.eq("kind", kind);
     if (search && searchMode === "contains")
@@ -103,10 +131,10 @@ export const knowledgeService = {
       });
     return result(
       await query
-        .order(sortBy, { ascending: false })
+        .order(sortBy, { ascending })
         .order("id")
         .range(offset, offset + limit - 1),
-    ).map(knowledgeRecord);
+    ).map((row) => knowledgeRecord(row as unknown as KnowledgeItemRow));
   },
   // Replace editable fields atomically: attributes always match the supplied kind.
   async update(workspaceId: string, id: string, input: KnowledgeInput) {

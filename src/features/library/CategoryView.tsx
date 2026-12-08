@@ -1,3 +1,4 @@
+import { LibraryFilters } from "./LibraryFilters";
 import { Link, useParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { knowledgeKindSchema } from "../../lib/validation/knowledge";
@@ -40,6 +41,7 @@ export default function CategoryView() {
           Thêm mới
         </Link>
       </header>
+      <LibraryFilters fixedKind={parsed.success} />
       <KnowledgeResults kind={parsed.success ? parsed.data : undefined} />
     </>
   );

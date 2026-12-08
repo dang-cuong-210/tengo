@@ -1,5 +1,5 @@
 import { BookOpen, ArrowLeft, ChevronRight, LoaderCircle } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import type { KnowledgeItem } from "../../types/knowledge";
 import { ErrorNotice } from "../../components/feedback/Feedback";
@@ -84,6 +84,7 @@ export function KnowledgeList({
   languageCode: string;
   timezone: string;
 }) {
+  const location = useLocation();
   return (
     <ul className="knowledge-list">
       {items.map((item) => {
@@ -91,7 +92,11 @@ export function KnowledgeList({
           secondary = reading(item);
         return (
           <li key={item.id}>
-            <Link className="knowledge-row" to={`/library/items/${item.id}`}>
+            <Link
+              className="knowledge-row"
+              to={`/library/items/${item.id}`}
+              state={{ libraryReturn: location.pathname + location.search }}
+            >
               <span
                 className={`knowledge-type tone-${meta.tone}`}
                 aria-hidden="true"

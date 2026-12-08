@@ -1,0 +1,224 @@
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { tagService } from "../../services/tags";
+import { collectionService } from "../../services/collections";
+import { knowledgeKinds } from "../../lib/validation/knowledge";
+import { useLibraryContext } from "./LibraryLayout";
+import { categories } from "./catalog";
+import { readFilters } from "./filters";
+import { LibraryError, LibraryLoading } from "./LibraryUI";
+export async function everyPage<T>(fetch: (offset: number) => Promise<T[]>) {
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const page = await fetch(offset);
+    rows.push(...page);
+    if (page.length < 100) return rows;
+  }
+}
+export function useLibraryMetadata() {
+  const { userId, workspaceId } = useLibraryContext();
+  return useQuery({
+    queryKey: ["library", userId, workspaceId, "metadata"],
+    queryFn: async () => {
+      const [tags, collections] = await Promise.all([
+        everyPage((offset) =>
+          tagService.list(workspaceId, { limit: 100, offset }),
+        ),
+        everyPage((offset) =>
+          collectionService.list(workspaceId, { limit: 100, offset }),
+        ),
+      ]);
+      return { tags, collections };
+    },
+  });
+}
+export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
+  const [params, setParams] = useSearchParams(),
+    filters = readFilters(params);
+  const metadata = useLibraryMetadata();
+  const url = params.toString();
+  const [selection, setSelection] = useState({ url, ids: filters.tagIds });
+  if (selection.url !== url) setSelection({ url, ids: filters.tagIds });
+  const [input, setInput] = useState({
+    url: filters.search,
+    draft: filters.search,
+  });
+  if (input.url !== filters.search)
+    setInput({ url: filters.search, draft: filters.search });
+  const draft = input.draft;
+  const setDraft = (draft: string) => setInput({ url: filters.search, draft });
+  const latest = useRef(params);
+  useEffect(() => {
+    latest.current = params;
+  }, [params]);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const composing = useRef(false);
+  useEffect(() => {
+    clearTimeout(timer.current);
+    return () => clearTimeout(timer.current);
+  }, [filters.search]);
+  const update = (key: string, value: string) => {
+    const next = new URLSearchParams(latest.current);
+    next.delete(key);
+    if (value) next.set(key, value);
+    setParams(next);
+  };
+  return (
+    <div className="library-filter-area">
+      <form
+        className="library-search"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          clearTimeout(timer.current);
+          update("q", draft.trim());
+        }}
+      >
+        <Search size={20} aria-hidden="true" />
+        <label className="sr-only" htmlFor="knowledge-search">
+          Tìm kiếm kiến thức
+        </label>
+        <input
+          id="knowledge-search"
+          type="search"
+          maxLength={200}
+          placeholder="Tìm kiến thức, cách đọc, ý nghĩa…"
+          value={draft}
+          onCompositionStart={() => {
+            composing.current = true;
+            clearTimeout(timer.current);
+          }}
+          onCompositionEnd={(event) => {
+            composing.current = false;
+            const value = event.currentTarget.value;
+            setDraft(value);
+            clearTimeout(timer.current);
+            timer.current = setTimeout(() => update("q", value.trim()), 350);
+          }}
+          onChange={(event) => {
+            const value = event.target.value;
+            setDraft(value);
+            clearTimeout(timer.current);
+            if (!composing.current)
+              timer.current = setTimeout(() => update("q", value.trim()), 350);
+          }}
+        />
+      </form>
+      <details className="library-filter-panel card">
+        <summary>
+          Bộ lọc & sắp xếp{" "}
+          {filters.tagIds.length +
+            Number(!!filters.collectionId) +
+            Number(!!filters.kind) >
+          0
+            ? `(${filters.tagIds.length + Number(!!filters.collectionId) + Number(!!filters.kind)})`
+            : ""}
+        </summary>
+        <div className="library-filter-grid">
+          {!fixedKind && (
+            <label>
+              Danh mục
+              <select
+                value={filters.kind ?? ""}
+                onChange={(e) => update("kind", e.target.value)}
+              >
+                <option value="">Tất cả danh mục</option>
+                {knowledgeKinds.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {categories[kind].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Sắp xếp
+            <select
+              value={filters.sort}
+              onChange={(e) => update("sort", e.target.value)}
+            >
+              <option value="newest">Mới nhất</option>
+              <option value="oldest">Cũ nhất</option>
+              <option value="updated">Cập nhật gần đây</option>
+            </select>
+          </label>
+          {metadata.isPending ? (
+            <LibraryLoading />
+          ) : metadata.isError ? (
+            <LibraryError
+              error={metadata.error}
+              retry={() => void metadata.refetch()}
+            />
+          ) : (
+            <>
+              <label>
+                Bộ sưu tập
+                <select
+                  value={filters.collectionId ?? ""}
+                  onChange={(e) => update("collection", e.target.value)}
+                >
+                  <option value="">Tất cả bộ sưu tập</option>
+                  {metadata.data.collections.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <fieldset>
+                <legend>Tags · khớp tất cả (tối đa 10)</legend>
+                <div className="metadata-options">
+                  {metadata.data.tags.length ? (
+                    metadata.data.tags.map((tag) => (
+                      <label key={tag.id}>
+                        <input
+                          type="checkbox"
+                          checked={selection.ids.includes(tag.id)}
+                          disabled={
+                            selection.ids.length >= 10 &&
+                            !selection.ids.includes(tag.id)
+                          }
+                          onChange={(e) => {
+                            const next = new URLSearchParams(latest.current);
+                            next.delete("tag");
+                            const ids = e.target.checked
+                              ? [...selection.ids, tag.id]
+                              : selection.ids.filter((id) => id !== tag.id);
+                            setSelection({ url, ids });
+                            ids.forEach((id) => next.append("tag", id));
+                            setParams(next);
+                          }}
+                        />
+                        <span
+                          className="tag-dot"
+                          style={{
+                            backgroundColor: tag.color ?? "var(--primary)",
+                          }}
+                        />
+                        {tag.name}
+                      </label>
+                    ))
+                  ) : (
+                    <p>Chưa có tag trong không gian này.</p>
+                  )}
+                </div>
+              </fieldset>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              clearTimeout(timer.current);
+              setDraft("");
+              setParams({});
+            }}
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
+      </details>
+    </div>
+  );
+}

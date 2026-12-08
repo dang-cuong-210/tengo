@@ -382,6 +382,101 @@ it.skipIf(process.env.TENGO_LIVE_QA !== "1")(
     pass(
       "Soft delete cascades link tombstones and excludes counts; explicit restore/relink",
     );
+    const extraTag = await tagService.create(ja, {
+      name: "漢字 English",
+      color: "#B83B36",
+    });
+    const secondCollection = await collectionService.create(ja, {
+      name: "Phase 2.4 QA",
+    });
+    await tagService.attach(ja, updated.id, extraTag.id);
+    await tagService.attach(ja, items[1].id, tag.id);
+    await collectionService.addItem(ja, secondCollection.id, updated.id, 50);
+    await collectionService.addItem(ja, secondCollection.id, items[1].id, 10);
+    const combined = {
+      kind: "vocabulary" as const,
+      search: "木漏",
+      searchMode: "contains" as const,
+      tagIds: [tag.id, extraTag.id],
+      collectionId: secondCollection.id,
+    };
+    expect(
+      (await knowledgeService.list(ja, combined)).map((row) => row.id),
+    ).toEqual([updated.id]);
+    expect(await knowledgeService.list(en, combined)).toEqual([]);
+    expect((await knowledgeService.list(ja, { tagIds: [tag.id] })).length).toBe(
+      2,
+    );
+    expect(
+      (await knowledgeService.list(ja, { tagIds: [tag.id, extraTag.id] }))
+        .length,
+    ).toBe(1);
+    expect(
+      await knowledgeService.list(ja, { ...combined, limit: 1, offset: 1 }),
+    ).toEqual([]);
+    current = b;
+    expect(await knowledgeService.list(ja, combined)).toEqual([]);
+    current = a;
+    pass(
+      "Phase 2.4: actual PostgREST inner embeds combine CJK/kind/ALL tags/collection before pagination; workspace/account isolation",
+    );
+    for (const ascending of [true, false]) {
+      const sorted = await knowledgeService.list(ja, {
+        sortBy: "created_at",
+        ascending,
+      });
+      for (let i = 1; i < sorted.length; i++)
+        expect(
+          ascending
+            ? sorted[i].created_at >= sorted[i - 1].created_at
+            : sorted[i].created_at <= sorted[i - 1].created_at,
+        ).toBe(true);
+    }
+    expect(
+      await knowledgeService.list(ja, { sortBy: "updated_at" }),
+    ).toHaveLength(6);
+    await expect(
+      tagService.create(ja, { name: "漢字 English" }),
+    ).rejects.toMatchObject({ code: "23505" });
+    await tagService.update(ja, extraTag.id, {
+      name: "漢字 Travel",
+      color: "#D4AD65",
+    });
+    expect((await tagService.get(ja, extraTag.id)).color).toBe("#D4AD65");
+    await expect(
+      collectionService.create(ja, { name: "Phase 2.4 QA" }),
+    ).rejects.toMatchObject({ code: "23505" });
+    await collectionService.update(ja, secondCollection.id, {
+      name: "Phase 2.4 QA renamed",
+    });
+    expect(
+      (await libraryService.detail(ja, updated.id)).collections,
+    ).toHaveLength(2);
+    expect(
+      (await libraryService.collectionPage(ja, secondCollection.id)).items.map(
+        (row) => row.id,
+      ),
+    ).toEqual([items[1].id, updated.id]);
+    await collectionService.setPosition(ja, secondCollection.id, updated.id, 0);
+    expect(
+      (await libraryService.collectionPage(ja, secondCollection.id)).items.map(
+        (row) => row.id,
+      ),
+    ).toEqual([updated.id, items[1].id]);
+    await tagService.detach(ja, updated.id, extraTag.id);
+    expect(await knowledgeService.list(ja, combined)).toEqual([]);
+    await tagService.attach(ja, updated.id, extraTag.id);
+    await collectionService.removeItem(ja, secondCollection.id, updated.id);
+    expect(await knowledgeService.list(ja, combined)).toEqual([]);
+    await collectionService.addItem(ja, secondCollection.id, updated.id);
+    await tagService.softDelete(ja, extraTag.id);
+    await collectionService.softDelete(ja, secondCollection.id);
+    await tagService.detach(ja, items[1].id, tag.id);
+    expect((await knowledgeService.get(ja, updated.id)).deleted_at).toBeNull();
+    expect(await knowledgeService.list(ja, combined)).toEqual([]);
+    pass(
+      "Phase 2.4: all sort orders; duplicate tags/collections; rename/color; many-to-many; manual positions; detach/relink; soft delete retains knowledge",
+    );
     const disposable = await tagService.create(ja, {
       name: "Disposable QA tag",
     });

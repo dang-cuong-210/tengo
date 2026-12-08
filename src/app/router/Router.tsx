@@ -20,6 +20,7 @@ import { SettingsPage } from "../../features/settings/SettingsPage";
 import { AccountPage } from "../../features/settings/AccountPage";
 import { LanguagesPage } from "../../features/languages/LanguagesPage";
 import { lazy, Suspense } from "react";
+const TagManager = lazy(() => import("../../features/library/MetadataManager"));
 const Library = lazy(() => import("../../features/library/Library"));
 const LibraryLayout = lazy(() =>
   import("../../features/library/LibraryLayout").then((module) => ({
@@ -143,6 +144,7 @@ export function Router() {
               <Route path="items/:id/edit" element={<KnowledgeEditor />} />
               <Route path="category/:kind" element={<CategoryView />} />
               <Route path="items/:id" element={<KnowledgeDetail />} />
+              <Route path="tags" element={<TagManager />} />
               <Route path="collections" element={<CollectionsView />} />
               <Route path="collections/:id" element={<CollectionView />} />
             </Route>

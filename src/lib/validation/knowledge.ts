@@ -192,6 +192,9 @@ export const knowledgeListSchema = libraryListSchema.extend({
     .optional(),
   searchMode: z.enum(["fulltext", "contains"]).default("fulltext"),
   sortBy: z.enum(["created_at", "updated_at"]).default("updated_at"),
+  ascending: z.boolean().default(false),
+  tagIds: z.array(libraryIdSchema).max(10).default([]),
+  collectionId: libraryIdSchema.optional(),
 });
 export type KnowledgeListOptions = z.input<typeof knowledgeListSchema>;
 export type LibraryListOptions = z.input<typeof libraryListSchema>;

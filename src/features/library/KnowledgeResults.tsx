@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router-dom";
+import { readFilters } from "./filters";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { knowledgeService } from "../../services/knowledge";
 import type { KnowledgeKind } from "../../types/knowledge";
@@ -10,12 +12,16 @@ import {
   LibraryMore,
 } from "./LibraryUI";
 export function KnowledgeResults({
-  kind,
-  search,
+  kind: initialKind,
+  search: initialSearch,
 }: {
   kind?: KnowledgeKind;
   search?: string;
 }) {
+  const [params] = useSearchParams(),
+    filters = readFilters(params);
+  const kind = initialKind ?? filters.kind,
+    search = initialSearch ?? filters.search;
   const { userId, workspaceId, language, timezone } = useLibraryContext();
   const query = useInfiniteQuery({
     queryKey: [
@@ -25,6 +31,9 @@ export function KnowledgeResults({
       "items",
       kind ?? "all",
       search ?? "",
+      filters.tagIds,
+      filters.collectionId,
+      filters.sort,
     ],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
@@ -32,7 +41,10 @@ export function KnowledgeResults({
         kind,
         search,
         searchMode: "contains",
-        sortBy: "created_at",
+        sortBy: filters.sort === "updated" ? "updated_at" : "created_at",
+        ascending: filters.sort === "oldest",
+        tagIds: filters.tagIds,
+        collectionId: filters.collectionId,
         limit: 30,
         offset: pageParam,
       }),
@@ -69,7 +81,13 @@ export function KnowledgeResults({
           }
         />
       )}
-      <p className="library-sort">Mới nhất trước · theo thời gian tạo</p>
+      <p className="library-sort">
+        {filters.sort === "oldest"
+          ? "Cũ nhất trước"
+          : filters.sort === "updated"
+            ? "Cập nhật gần đây"
+            : "Mới nhất trước · theo thời gian tạo"}
+      </p>
       {query.isFetchNextPageError ? (
         <LibraryError
           error={query.error}

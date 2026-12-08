@@ -1,6 +1,8 @@
+import MetadataManager from "./MetadataManager";
+import { CollectionOrganizer } from "./CollectionOrganizer";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
-import { FolderOpen, ArrowUpRight } from "lucide-react";
+import { useParams } from "react-router-dom";
+
 import { collectionService } from "../../services/collections";
 import { libraryService } from "../../services/library";
 import { libraryIdSchema } from "../../lib/validation/knowledge";
@@ -14,67 +16,7 @@ import {
   LibraryMore,
 } from "./LibraryUI";
 export function CollectionsView() {
-  const { userId, workspaceId } = useLibraryContext();
-  const query = useInfiniteQuery({
-    queryKey: ["library", userId, workspaceId, "collections"],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) =>
-      collectionService.list(workspaceId, { limit: 30, offset: pageParam }),
-    getNextPageParam: (last, pages) =>
-      last.length === 30 ? pages.length * 30 : undefined,
-  });
-  const rows = query.data?.pages.flat() ?? [];
-  return (
-    <>
-      <LibraryBack />
-      <header className="library-heading">
-        <div>
-          <p className="library-eyebrow">SẮP XẾP ĐIỀU ĐÃ HỌC</p>
-          <h1>Bộ sưu tập</h1>
-          <p>Những kiến thức có chung một câu chuyện.</p>
-        </div>
-      </header>
-      {query.isPending ? (
-        <LibraryLoading />
-      ) : query.isError && !query.data ? (
-        <LibraryError error={query.error} retry={() => void query.refetch()} />
-      ) : rows.length ? (
-        <ul className="collection-list">
-          {rows.map((row) => (
-            <li key={row.id}>
-              <Link
-                className="collection-card card"
-                to={`/library/collections/${row.id}`}
-              >
-                <FolderOpen size={25} aria-hidden="true" />
-                <h2>{row.name}</h2>
-                {row.description && <p>{row.description}</p>}
-                <ArrowUpRight size={19} aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <LibraryEmpty
-          title="Chưa có bộ sưu tập"
-          text="Các bộ sưu tập của không gian này sẽ xuất hiện tại đây. Tính năng quản lý sẽ được bổ sung ở giai đoạn sau."
-        />
-      )}
-      {query.isFetchNextPageError ? (
-        <LibraryError
-          error={query.error}
-          retry={() => void query.fetchNextPage()}
-        />
-      ) : (
-        query.hasNextPage && (
-          <LibraryMore
-            pending={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          />
-        )
-      )}
-    </>
-  );
+  return <MetadataManager type="collections" />;
 }
 export function CollectionView() {
   const { id } = useParams(),
@@ -139,6 +81,7 @@ export function CollectionView() {
           )}
         </div>
       </header>
+      <CollectionOrganizer collectionId={id!} />
       {query.isPending ? (
         <LibraryLoading />
       ) : query.isError && !query.data ? (

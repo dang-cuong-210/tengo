@@ -1,7 +1,6 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search, FolderOpen, ArrowUpRight } from "lucide-react";
+import { Plus, FolderOpen, ArrowUpRight } from "lucide-react";
 import { libraryService } from "../../services/library";
 import { useLibraryContext } from "./LibraryLayout";
 import { categories, workspaceKinds } from "./catalog";
@@ -12,15 +11,13 @@ import {
   LibraryError,
   LibraryEmpty,
 } from "./LibraryUI";
+import { LibraryFilters } from "./LibraryFilters";
+import { readFilters } from "./filters";
 export default function Library() {
   const scope = useLibraryContext(),
     { userId, workspaceId, language, timezone } = scope;
-  const [draft, setDraft] = useState(""),
-    [search, setSearch] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(draft.trim()), 350);
-    return () => clearTimeout(timer);
-  }, [draft]);
+  const [params] = useSearchParams();
+  const filters = readFilters(params);
   return (
     <>
       <header className="library-heading">
@@ -38,29 +35,13 @@ export default function Library() {
           </Link>
         </div>
       </header>
-      <form
-        className="library-search"
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSearch(draft.trim());
-        }}
-      >
-        <Search size={20} aria-hidden="true" />
-        <label className="sr-only" htmlFor="knowledge-search">
-          Tìm kiếm kiến thức
-        </label>
-        <input
-          id="knowledge-search"
-          type="search"
-          maxLength={200}
-          placeholder="Tìm kiến thức, cách đọc, ý nghĩa…"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-      </form>
-      {search ? (
-        <KnowledgeResults search={search} />
+      <LibraryFilters />
+      {filters.search ||
+      filters.kind ||
+      filters.tagIds.length ||
+      filters.collectionId ||
+      filters.sort !== "newest" ? (
+        <KnowledgeResults />
       ) : (
         <LibraryHome
           userId={userId}
@@ -144,6 +125,9 @@ function LibraryHome({
           <small>{data.collectionCount} bộ sưu tập trong không gian này</small>
         </span>
         <ArrowUpRight size={20} aria-hidden="true" />
+      </Link>
+      <Link className="button" to="/library/tags">
+        Quản lý tags
       </Link>
       <section aria-labelledby="recent-heading">
         <div className="library-section-heading">

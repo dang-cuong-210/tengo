@@ -284,7 +284,9 @@ test("real counts, category navigation, full detail, tags and read-only collecti
     page.getByRole("heading", { name: "木漏れ日", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Nắng xuyên tán lá thật đẹp.")).toBeVisible();
-  await expect(page.getByText("Thiên nhiên", { exact: true })).toBeVisible();
+  await expect(
+    page.locator("article").getByText("Thiên nhiên", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("link", { name: /Nhật ngữ mỗi ngày/ }).click();
   await expect(page.locator(".knowledge-row")).toHaveCount(1);
   await page.reload();

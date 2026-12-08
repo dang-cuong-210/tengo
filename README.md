@@ -1,8 +1,8 @@
 # Tengo — Beyond words.
 
-Personal Language Learning Hub · 天語 · Phase 2.3 Knowledge Editor.
+Personal Language Learning Hub · 天語 · Phase 2.4 Search, Tags & Collections.
 
-Library hỗ trợ tạo, xem, sửa và soft delete kiến thức theo workspace. Xem [Knowledge Editor](docs/knowledge-editor.md) và [Knowledge Database](docs/knowledge-database.md) để biết hợp đồng dữ liệu và cách kiểm thử.
+Library hỗ trợ CRUD kiến thức, tìm kiếm/bộ lọc lưu trong URL, quản lý tags và bộ sưu tập theo workspace. Xem [Search, Tags & Collections](docs/knowledge-organization.md), [Knowledge Editor](docs/knowledge-editor.md) và [Knowledge Database](docs/knowledge-database.md).
 
 React + TypeScript strict + Vite + Tailwind CSS, React Router, Supabase Auth/PostgreSQL, Zod, TanStack Query và Lucide. UI ưu tiên iPhone; sidebar desktop, bottom navigation mobile, light/dark/system. Không có AI API, flashcards, FSRS hoặc số liệu học tập giả.
 
@@ -31,7 +31,7 @@ Mở `http://127.0.0.1:5173`. Khi thay đổi biến môi trường, khởi đ�
 
 ## Database thử nghiệm
 
-Migrations: `supabase/migrations/20261207210608_foundation.sql` và `supabase/migrations/20261208090000_knowledge_library.sql`. Phase 2.3 không thêm migration.
+Migrations: `supabase/migrations/20261207210608_foundation.sql` và `supabase/migrations/20261208090000_knowledge_library.sql`. Phase 2.4 không thêm migration.
 
 Với Docker và Supabase CLI đã cài:
 
@@ -111,7 +111,7 @@ Playwright chạy SDK và UI thật, chặn API bằng fixture ở biên network
 
 Nếu chạy trong sandbox thay đổi cache browser theo process, đặt `PLAYWRIGHT_BROWSERS_PATH` đến thư mục ổn định rồi cài browser và chạy tests với cùng biến đó.
 
-GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, production build và Playwright. Workflow đã tạo nhưng chưa chạy trên GitHub vì chưa có remote repository được chỉ định.
+GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, build và Playwright trên repository `dang-cuong-210/tengo`. Build tạo artifact Vite; không deploy Production.
 
 ## Vercel preview và GitHub
 
@@ -126,4 +126,4 @@ GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, p
 
 [React](https://react.dev/learn), [Vite](https://vite.dev/guide/), [Tailwind Vite](https://tailwindcss.com/docs/installation/using-vite), [React Router](https://reactrouter.com/start/declarative/installation), [TanStack Query](https://tanstack.com/query/latest/docs/framework/react/overview), [Zod](https://zod.dev/basics), [Vitest](https://vitest.dev/guide/), [Playwright](https://playwright.dev/docs/intro), [Supabase password auth](https://supabase.com/docs/guides/auth/passwords), [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Data API security](https://supabase.com/docs/guides/api/securing-your-api), [Supabase changelog](https://supabase.com/changelog).
 
-Xem `docs/phase-1-report.md` cho kết quả thực chạy và các mục chưa thể nghiệm thu. Dừng ở Phase 1.
+Xem các tài liệu trong `docs/` cho hợp đồng và phạm vi từng giai đoạn; báo cáo nghiệm thu hosted được lưu riêng, không chứa credentials.

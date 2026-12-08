@@ -134,6 +134,49 @@ const scoped = (r: RequestRecord) => {
   expect(r.url.searchParams.get("language_id")).toBe("eq." + workspace);
 };
 describe("knowledge services at the HTTP boundary", () => {
+  it("combines CJK, kind, all tags and collection with server pagination and stable ascending ordering", async () => {
+    await knowledgeService.list(workspace, {
+      search: "漢字",
+      searchMode: "contains",
+      kind: "kanji",
+      tagIds: [id, categoryId, id],
+      collectionId: categoryId,
+      sortBy: "created_at",
+      ascending: true,
+      limit: 30,
+      offset: 90,
+    });
+    const req = rest()[0],
+      q = req.url.searchParams;
+    scoped(req);
+    expect(q.get("select")).toBe(
+      "*,filter_tag_0:knowledge_tags!inner(),filter_tag_1:knowledge_tags!inner(),filter_collection:collection_items!inner()",
+    );
+    for (const alias of ["filter_tag_0", "filter_tag_1", "filter_collection"]) {
+      expect(q.get(`${alias}.deleted_at`)).toBe("is.null");
+      expect(q.get(`${alias}.user_id`)).toBe(`eq.${uid}`);
+      expect(q.get(`${alias}.language_id`)).toBe(`eq.${workspace}`);
+    }
+    expect(q.get("filter_tag_0.tag_id")).toBe(`eq.${id}`);
+    expect(q.get("filter_tag_1.tag_id")).toBe(`eq.${categoryId}`);
+    expect(q.get("filter_collection.collection_id")).toBe(`eq.${categoryId}`);
+    expect(q.get("order")).toBe("created_at.asc,id.asc");
+    expect(q.get("offset")).toBe("90");
+    expect(q.get("limit")).toBe("30");
+    expect(q.get("or")).toContain("漢字");
+  });
+  it("rejects invalid relationship filters before any network request", async () => {
+    await expect(
+      knowledgeService.list(workspace, { tagIds: ["invalid"] }),
+    ).rejects.toBeDefined();
+    await expect(
+      knowledgeService.list(workspace, { collectionId: "invalid" }),
+    ).rejects.toBeDefined();
+    await expect(
+      knowledgeService.list(workspace, { tagIds: Array(11).fill(id) }),
+    ).rejects.toBeDefined();
+    expect(requests).toHaveLength(0);
+  });
   it("counts all active rows independently of page limits and scopes every request", async () => {
     expect(await knowledgeService.counts(workspace)).toEqual({
       vocabulary: 135,
