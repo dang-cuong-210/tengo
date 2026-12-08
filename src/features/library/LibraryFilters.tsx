@@ -38,6 +38,23 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
   const [params, setParams] = useSearchParams(),
     filters = readFilters(params);
   const metadata = useLibraryMetadata();
+  const [historyEpoch, setHistoryEpoch] = useState(0);
+  useEffect(() => {
+    let frame = 0;
+    const restore = () => {
+      cancelAnimationFrame(frame);
+      // Browsers restore native checkbox properties after popstate dispatch.
+      // Remount just the inputs on the next frame so URL state wins afterward.
+      frame = requestAnimationFrame(() =>
+        setHistoryEpoch((value) => value + 1),
+      );
+    };
+    window.addEventListener("popstate", restore);
+    return () => {
+      window.removeEventListener("popstate", restore);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const url = params.toString();
   const [selection, setSelection] = useState({ url, ids: filters.tagIds });
   if (selection.url !== url) setSelection({ url, ids: filters.tagIds });
@@ -49,10 +66,6 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
     setInput({ url: filters.search, draft: filters.search });
   const draft = input.draft;
   const setDraft = (draft: string) => setInput({ url: filters.search, draft });
-  const latest = useRef(params);
-  useEffect(() => {
-    latest.current = params;
-  }, [params]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const composing = useRef(false);
   useEffect(() => {
@@ -60,7 +73,10 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
     return () => clearTimeout(timer.current);
   }, [filters.search]);
   const update = (key: string, value: string) => {
-    const next = new URLSearchParams(latest.current);
+    // History changes synchronously; router renders may be deferred. Read the
+    // current address inside events so rapid controls never overwrite a filter
+    // using a previous render's search params.
+    const next = new URLSearchParams(window.location.search);
     next.delete(key);
     if (value) next.set(key, value);
     setParams(next);
@@ -174,6 +190,7 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
                     metadata.data.tags.map((tag) => (
                       <label key={tag.id}>
                         <input
+                          key={historyEpoch}
                           type="checkbox"
                           checked={selection.ids.includes(tag.id)}
                           disabled={
@@ -181,11 +198,14 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
                             !selection.ids.includes(tag.id)
                           }
                           onChange={(e) => {
-                            const next = new URLSearchParams(latest.current);
+                            const next = new URLSearchParams(
+                              window.location.search,
+                            );
+                            const currentIds = readFilters(next).tagIds;
                             next.delete("tag");
                             const ids = e.target.checked
-                              ? [...selection.ids, tag.id]
-                              : selection.ids.filter((id) => id !== tag.id);
+                              ? [...currentIds, tag.id]
+                              : currentIds.filter((id) => id !== tag.id);
                             setSelection({ url, ids });
                             ids.forEach((id) => next.append("tag", id));
                             setParams(next);

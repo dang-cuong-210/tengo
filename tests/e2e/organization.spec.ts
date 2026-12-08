@@ -47,6 +47,12 @@ test("combined filters, URL refresh, detail return and browser Back", async ({
   await expect(page.locator(".knowledge-list li")).toHaveCount(1);
   await expect(page).toHaveURL(/q=/);
   const results = page.url();
+  const saved = new URL(results).searchParams;
+  expect(saved.get("kind")).toBe("vocabulary");
+  expect(saved.get("collection")).toBe(state.collection.id);
+  expect(saved.getAll("tag").sort()).toEqual(
+    [state.tag.id, state.tag2.id].sort(),
+  );
   await page.reload();
   await expect(page.getByRole("searchbox")).toHaveValue("漢字");
   await page.locator(".knowledge-list a").click();
