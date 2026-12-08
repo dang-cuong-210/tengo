@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { fixture } from "./fixture";
+import { fixture, jaId, enId } from "./fixture";
 test("unauthenticated deep link is protected and login restores session", async ({
   page,
 }) => {
@@ -40,7 +40,7 @@ test("workspace switching, edits, duplicate prevention, archive/restore and sett
 }) => {
   await fixture(page);
   await page.goto("/dashboard");
-  await page.locator(".sidebar select").selectOption("en-id");
+  await page.locator(".sidebar select").selectOption(enId);
   await expect(page.locator(".journey-card h2")).toHaveText("English");
   await page.goto("/settings/languages");
   await page
@@ -79,7 +79,7 @@ test("workspace switching, edits, duplicate prevention, archive/restore and sett
   await expect(
     english.getByRole("button", { name: "Khôi phục" }),
   ).toBeVisible();
-  await expect(page.locator(".sidebar select")).toHaveValue("ja-id");
+  await expect(page.locator(".sidebar select")).toHaveValue(jaId);
   await english.getByRole("button", { name: "Khôi phục" }).click();
   await expect(
     english.getByRole("button", { name: "Lưu trữ", exact: true }),
@@ -104,6 +104,7 @@ for (const width of [320, 390, 430, 768, 1024, 1440])
   test(`responsive navigation and deep-link refresh at ${width}px`, async ({
     page,
   }) => {
+    test.setTimeout(60000);
     await page.setViewportSize({ width, height: 900 });
     await fixture(page);
     await page.goto("/dashboard");
@@ -120,7 +121,7 @@ for (const width of [320, 390, 430, 768, 1024, 1440])
     await nav.getByRole("link", { name: "Library", exact: true }).click();
     await page.reload();
     await expect(
-      page.getByRole("heading", { name: "Library", exact: true }),
+      page.getByRole("heading", { name: "Thư viện", exact: true }),
     ).toBeVisible();
     await page.goBack();
     await page

@@ -94,8 +94,8 @@ export function Dashboard() {
             <Sprout size={36} />
             <h3>Mọi điều lớn đều từ một hạt mầm.</h3>
             <p>
-              Chưa có kiến thức được lưu. Library sẽ sớm giúp bạn vun đắp những
-              điều đã học.
+              Mở Thư viện để tìm lại và khám phá những kiến thức trong không
+              gian ngôn ngữ của bạn.
             </p>
             <Link to="/library">
               Khám phá Library <ArrowUpRight size={16} />

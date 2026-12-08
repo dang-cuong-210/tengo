@@ -79,6 +79,13 @@ beforeEach(async () => {
           if (req.url.pathname.includes("/rpc/"))
             return Response.json([knowledge]);
           const table = req.url.pathname.split("/").at(-1);
+          if (req.method === "HEAD")
+            return new Response(null, {
+              status: 200,
+              headers: {
+                "content-range": `*/${table === "collections" ? 12 : req.url.searchParams.get("kind") === "eq.vocabulary" ? 135 : 0}`,
+              },
+            });
           const entity =
             table === "knowledge_items"
               ? knowledge
@@ -127,6 +134,51 @@ const scoped = (r: RequestRecord) => {
   expect(r.url.searchParams.get("language_id")).toBe("eq." + workspace);
 };
 describe("knowledge services at the HTTP boundary", () => {
+  it("counts all active rows independently of page limits and scopes every request", async () => {
+    expect(await knowledgeService.counts(workspace)).toEqual({
+      vocabulary: 135,
+      grammar: 0,
+      kanji: 0,
+      hanzi: 0,
+      phrase: 0,
+      note: 0,
+    });
+    expect(await collectionService.count(workspace)).toBe(12);
+    for (const req of rest()) {
+      scoped(req);
+      expect(req.method).toBe("HEAD");
+      expect(req.headers.get("prefer")).toContain("count=exact");
+      expect(req.url.searchParams.get("deleted_at")).toBe("is.null");
+    }
+  });
+  it("reads related parents in bounded owner/workspace-scoped batches", async () => {
+    await knowledgeService.getMany(workspace, [id]);
+    await tagService.getMany(workspace, [id]);
+    await collectionService.getMany(workspace, [id]);
+    await collectionService.listForItem(workspace, id);
+    for (const req of rest()) scoped(req);
+    expect(rest()[0].url.searchParams.get("id")).toBe(`in.(${id})`);
+    await expect(
+      knowledgeService.getMany(
+        workspace,
+        Array.from({ length: 101 }, () => id),
+      ),
+    ).rejects.toBeDefined();
+  });
+  it("uses literal quoted substring queries and creation-time ordering for Library", async () => {
+    await knowledgeService.list(workspace, {
+      search: '日本 (a), "b" \\ .*',
+      searchMode: "contains",
+      sortBy: "created_at",
+    });
+    const query = rest()[0].url.searchParams;
+    expect(query.get("or")).toContain("attributes->>reading.imatch.");
+    expect(query.get("or")).toContain("日本");
+    expect(query.get("or")).toContain("\\\\(");
+    expect(query.get("search_vector")).toBeNull();
+    expect(query.get("order")).toBe("created_at.desc,id.asc");
+    scoped(rest()[0]);
+  });
   it("creates only validated fields, deriving ownership from the authenticated user", async () => {
     const row = await knowledgeService.create(workspace, input);
     expect(row.kind).toBe("vocabulary");

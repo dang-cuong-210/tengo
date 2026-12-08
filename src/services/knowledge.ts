@@ -3,6 +3,8 @@ import {
   knowledgeInputSchema,
   knowledgeListSchema,
   libraryIdSchema,
+  libraryIdsSchema,
+  knowledgeKinds,
   type KnowledgeInput,
   type KnowledgeListOptions,
 } from "../lib/validation/knowledge";
@@ -12,7 +14,41 @@ import {
   knowledgeRecord,
   knowledgeResult,
 } from "./libraryScope";
+import { librarySearchFilter } from "./librarySearch";
+import type { KnowledgeKind } from "../types/knowledge";
 export const knowledgeService = {
+  async counts(workspaceId: string): Promise<Record<KnowledgeKind, number>> {
+    const { client, userId, languageId } = await libraryScope(workspaceId);
+    const counts = await Promise.all(
+      knowledgeKinds.map(async (kind) => {
+        const { count, error } = await client
+          .from("knowledge_items")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .eq("language_id", languageId)
+          .eq("kind", kind)
+          .is("deleted_at", null);
+        if (error) throw error;
+        if (count === null) throw new Error("Knowledge count unavailable");
+        return [kind, count] as const;
+      }),
+    );
+    return Object.fromEntries(counts) as Record<KnowledgeKind, number>;
+  },
+  async getMany(workspaceId: string, ids: string[]) {
+    const itemIds = libraryIdsSchema.parse(ids);
+    if (!itemIds.length) return [];
+    const { client, userId, languageId } = await libraryScope(workspaceId);
+    return result(
+      await client
+        .from("knowledge_items")
+        .select()
+        .eq("user_id", userId)
+        .eq("language_id", languageId)
+        .in("id", itemIds)
+        .is("deleted_at", null),
+    ).map(knowledgeRecord);
+  },
   async create(workspaceId: string, input: KnowledgeInput) {
     const payload = knowledgeInputSchema.parse(input);
     const { client, userId, languageId } = await libraryScope(workspaceId);
@@ -48,7 +84,7 @@ export const knowledgeService = {
     );
   },
   async list(workspaceId: string, options: KnowledgeListOptions = {}) {
-    const { limit, offset, includeDeleted, kind, search } =
+    const { limit, offset, includeDeleted, kind, search, searchMode, sortBy } =
       knowledgeListSchema.parse(options);
     const { client, userId, languageId } = await libraryScope(workspaceId);
     let query = client
@@ -58,14 +94,16 @@ export const knowledgeService = {
       .eq("language_id", languageId);
     if (!includeDeleted) query = query.is("deleted_at", null);
     if (kind) query = query.eq("kind", kind);
-    if (search)
+    if (search && searchMode === "contains")
+      query = query.or(librarySearchFilter(search));
+    else if (search)
       query = query.textSearch("search_vector", search, {
         config: "simple",
         type: "websearch",
       });
     return result(
       await query
-        .order("updated_at", { ascending: false })
+        .order(sortBy, { ascending: false })
         .order("id")
         .range(offset, offset + limit - 1),
     ).map(knowledgeRecord);

@@ -19,7 +19,27 @@ import { Onboarding } from "../../features/onboarding/Onboarding";
 import { SettingsPage } from "../../features/settings/SettingsPage";
 import { AccountPage } from "../../features/settings/AccountPage";
 import { LanguagesPage } from "../../features/languages/LanguagesPage";
-import Library from "../../features/library/Library";
+import { lazy, Suspense } from "react";
+const Library = lazy(() => import("../../features/library/Library"));
+const LibraryLayout = lazy(() =>
+  import("../../features/library/LibraryLayout").then((module) => ({
+    default: module.LibraryLayout,
+  })),
+);
+const CategoryView = lazy(() => import("../../features/library/CategoryView"));
+const KnowledgeDetail = lazy(
+  () => import("../../features/library/KnowledgeDetail"),
+);
+const CollectionsView = lazy(() =>
+  import("../../features/library/CollectionsView").then((module) => ({
+    default: module.CollectionsView,
+  })),
+);
+const CollectionView = lazy(() =>
+  import("../../features/library/CollectionsView").then((module) => ({
+    default: module.CollectionView,
+  })),
+);
 import Practice from "../../features/practice/Practice";
 import AiTutor from "../../features/ai-tutor/AiTutor";
 import Statistics from "../../features/statistics/Statistics";
@@ -107,7 +127,20 @@ export function Router() {
           <Route path="/onboarding" element={<Onboarding />} />
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/library" element={<Library />} />
+            <Route
+              path="/library"
+              element={
+                <Suspense fallback={<Loading />}>
+                  <LibraryLayout />
+                </Suspense>
+              }
+            >
+              <Route index element={<Library />} />
+              <Route path="category/:kind" element={<CategoryView />} />
+              <Route path="items/:id" element={<KnowledgeDetail />} />
+              <Route path="collections" element={<CollectionsView />} />
+              <Route path="collections/:id" element={<CollectionView />} />
+            </Route>
             <Route path="/practice" element={<Practice />} />
             <Route path="/ai-tutor" element={<AiTutor />} />
             <Route path="/statistics" element={<Statistics />} />

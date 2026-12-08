@@ -2,12 +2,59 @@ import {
   collectionInputSchema,
   collectionPositionSchema,
   libraryIdSchema,
+  libraryIdsSchema,
   libraryListSchema,
   type CollectionInput,
   type LibraryListOptions,
 } from "../lib/validation/knowledge";
 import { libraryScope, result } from "./libraryScope";
 export const collectionService = {
+  async count(workspaceId: string) {
+    const { client, userId, languageId } = await libraryScope(workspaceId);
+    const { count, error } = await client
+      .from("collections")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("language_id", languageId)
+      .is("deleted_at", null);
+    if (error) throw error;
+    if (count === null) throw new Error("Collection count unavailable");
+    return count;
+  },
+  async getMany(workspaceId: string, ids: string[]) {
+    const collectionIds = libraryIdsSchema.parse(ids);
+    if (!collectionIds.length) return [];
+    const { client, userId, languageId } = await libraryScope(workspaceId);
+    return result(
+      await client
+        .from("collections")
+        .select()
+        .eq("user_id", userId)
+        .eq("language_id", languageId)
+        .in("id", collectionIds)
+        .is("deleted_at", null),
+    );
+  },
+  async listForItem(
+    workspaceId: string,
+    itemId: string,
+    options: LibraryListOptions = {},
+  ) {
+    const knowledge_item_id = libraryIdSchema.parse(itemId),
+      { limit, offset } = libraryListSchema.parse(options);
+    const { client, userId, languageId } = await libraryScope(workspaceId);
+    return result(
+      await client
+        .from("collection_items")
+        .select()
+        .eq("user_id", userId)
+        .eq("language_id", languageId)
+        .eq("knowledge_item_id", knowledge_item_id)
+        .is("deleted_at", null)
+        .order("id")
+        .range(offset, offset + limit - 1),
+    );
+  },
   async create(workspaceId: string, input: CollectionInput) {
     const payload = collectionInputSchema.parse(input);
     const { client, userId, languageId } = await libraryScope(workspaceId);

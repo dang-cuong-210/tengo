@@ -1,6 +1,8 @@
 // Network fixtures exist only in tests. Production never uses mocked data.
 import { type Page } from "@playwright/test";
 export const uid = "11111111-1111-4111-8111-111111111111";
+export const jaId = "22222222-2222-4222-8222-222222222222";
+export const enId = "33333333-3333-4333-8333-333333333333";
 export async function fixture(
   page: Page,
   {
@@ -39,7 +41,7 @@ export async function fixture(
   };
   const settings = {
     user_id: uid,
-    active_language_id: onboarded ? "ja-id" : null,
+    active_language_id: onboarded ? jaId : null,
     theme: "system",
     timezone: "UTC",
     interface_language: "vi",
@@ -47,7 +49,7 @@ export async function fixture(
   const languages = onboarded
     ? [
         {
-          id: "ja-id",
+          id: jaId,
           user_id: uid,
           language_code: "ja",
           name: "Japanese",
@@ -58,7 +60,7 @@ export async function fixture(
           is_archived: false,
         },
         {
-          id: "en-id",
+          id: enId,
           user_id: uid,
           language_code: "en",
           name: "English",
@@ -107,7 +109,7 @@ export async function fixture(
           });
           return;
         }
-        const id = `${l.language_code}-id`;
+        const id = crypto.randomUUID();
         languages.push({
           ...l,
           id,
@@ -146,7 +148,7 @@ export async function fixture(
         });
       } else if (rpc === "complete_onboarding") {
         for (const input of body?.p_languages as typeof languages) {
-          const id = `${input.language_code}-id`;
+          const id = crypto.randomUUID();
           languages.push({
             ...input,
             id,
@@ -180,9 +182,24 @@ export async function fixture(
               ? settings
               : table === "languages"
                 ? [...languages].sort((a, b) => a.sort_order - b.sort_order)
-                : goals;
+                : [
+                      "knowledge_items",
+                      "tags",
+                      "knowledge_tags",
+                      "collections",
+                      "collection_items",
+                    ].includes(table ?? "")
+                  ? []
+                  : goals;
     }
-    await route.fulfill({ status: 200, json: result });
+    await route.fulfill({
+      status: 200,
+      json: result,
+      headers: {
+        "Content-Range": "*/0",
+        "Access-Control-Expose-Headers": "Content-Range",
+      },
+    });
   });
   return { profile, settings, languages, goals };
 }

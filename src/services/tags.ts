@@ -1,12 +1,27 @@
 import {
   tagInputSchema,
   libraryIdSchema,
+  libraryIdsSchema,
   libraryListSchema,
   type TagInput,
   type LibraryListOptions,
 } from "../lib/validation/knowledge";
 import { libraryScope, result } from "./libraryScope";
 export const tagService = {
+  async getMany(workspaceId: string, ids: string[]) {
+    const tagIds = libraryIdsSchema.parse(ids);
+    if (!tagIds.length) return [];
+    const { client, userId, languageId } = await libraryScope(workspaceId);
+    return result(
+      await client
+        .from("tags")
+        .select()
+        .eq("user_id", userId)
+        .eq("language_id", languageId)
+        .in("id", tagIds)
+        .is("deleted_at", null),
+    );
+  },
   async create(workspaceId: string, input: TagInput) {
     const payload = tagInputSchema.parse(input);
     const { client, userId, languageId } = await libraryScope(workspaceId);

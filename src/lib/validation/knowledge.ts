@@ -10,6 +10,7 @@ export const knowledgeKinds = [
 ] as const;
 export const knowledgeKindSchema = z.enum(knowledgeKinds);
 export const libraryIdSchema = z.uuid();
+export const libraryIdsSchema = z.array(libraryIdSchema).max(100);
 const text = (max: number) => z.string().trim().min(1).max(max);
 // Bound canonical UTF-8 size as well as display length, so expanding NFKC
 // characters cannot exceed PostgreSQL's B-tree index entry size.
@@ -183,7 +184,14 @@ export const libraryListSchema = z
   .strict();
 export const knowledgeListSchema = libraryListSchema.extend({
   kind: knowledgeKindSchema.optional(),
-  search: z.string().trim().max(200).optional(),
+  search: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((value) => !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.")
+    .optional(),
+  searchMode: z.enum(["fulltext", "contains"]).default("fulltext"),
+  sortBy: z.enum(["created_at", "updated_at"]).default("updated_at"),
 });
 export type KnowledgeListOptions = z.input<typeof knowledgeListSchema>;
 export type LibraryListOptions = z.input<typeof libraryListSchema>;
