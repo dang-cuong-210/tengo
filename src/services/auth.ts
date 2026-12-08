@@ -42,7 +42,8 @@ export const authService = {
   },
   async callback() {
     const params = new URLSearchParams(location.search);
-    if (params.has("error")) throw new Error("callback");
+    if (params.has("error"))
+      throw { code: params.get("error_code") ?? "auth_callback_failed" };
     const { data, error } = await db().auth.getSession();
     if (error || !data.session) throw error ?? new Error("callback");
     return data.session;

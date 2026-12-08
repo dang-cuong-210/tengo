@@ -1,16 +1,22 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Form, Field } from "../../components/ui/Form";
 import { authService } from "../../services/auth";
 import { useState } from "react";
 import { useAuth } from "../../app/providers/AuthProvider";
+import { ErrorNotice, Loading } from "../../components/feedback/Feedback";
 export function AuthPage() {
-  const path = useLocation().pathname;
+  const location = useLocation();
+  const path = location.pathname;
   const navigate = useNavigate();
-  const { session } = useAuth();
+  const { session, loading } = useAuth();
   const [message, setMessage] = useState("");
+  const [cancelError, setCancelError] = useState<unknown>(null);
   const register = path === "/register",
     forgot = path === "/forgot-password",
     reset = path === "/reset-password";
+  if (loading) return <Loading />;
+  if (session && !reset && sessionStorage.getItem("tengo-recovery") === "1")
+    return <Navigate to="/reset-password" replace />;
   const title = register
     ? "Bắt đầu hành trình của bạn"
     : forgot
@@ -46,6 +52,11 @@ export function AuthPage() {
             ? "Chúng tôi sẽ gửi đường dẫn khôi phục qua email."
             : "Dành một chút thời gian cho ngôn ngữ bạn yêu."}
         </p>
+        {location.state?.passwordReset && (
+          <p role="status" className="success">
+            Mật khẩu đã được cập nhật. Hãy đăng nhập bằng mật khẩu mới.
+          </p>
+        )}
         {reset && !session ? (
           <p role="alert">
             Mở đường dẫn khôi phục trong email trước khi đặt lại mật khẩu.{" "}
@@ -64,6 +75,7 @@ export function AuthPage() {
                     : "Đăng nhập"
             }
             onSubmit={async (data) => {
+              setMessage("");
               const email = String(data.get("email") ?? ""),
                 password = String(data.get("password") ?? "");
               if (register) {
@@ -80,8 +92,11 @@ export function AuthPage() {
                 );
               } else if (reset) {
                 await authService.reset(password);
-                sessionStorage.removeItem("tengo-recovery");
-                navigate("/dashboard");
+                await authService.logout();
+                navigate("/login", {
+                  replace: true,
+                  state: { passwordReset: true },
+                });
               } else {
                 await authService.login(email, password);
                 navigate("/dashboard");
@@ -91,7 +106,14 @@ export function AuthPage() {
             {!reset && <Field label="Email" name="email" type="email" />}
             {!forgot && (
               <>
-                <Field label="Mật khẩu" name="password" type="password" />
+                <Field
+                  label="Mật khẩu"
+                  name="password"
+                  type="password"
+                  autoComplete={
+                    register || reset ? "new-password" : "current-password"
+                  }
+                />
                 {(register || reset) && (
                   <small>
                     Ít nhất 12 ký tự. Dùng mật khẩu riêng cho tài khoản này.
@@ -106,13 +128,32 @@ export function AuthPage() {
             {message}
           </p>
         )}
+        {!!cancelError && <ErrorNotice error={cancelError} />}
         <div className="auth-links">
-          <Link to={register ? "/login" : "/register"}>
-            {register ? "Đã có tài khoản? Đăng nhập" : "Tạo tài khoản mới"}
-          </Link>
-          <Link to={forgot || reset ? "/login" : "/forgot-password"}>
-            {forgot || reset ? "Về đăng nhập" : "Quên mật khẩu?"}
-          </Link>
+          {reset && session ? (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await authService.logout();
+                  navigate("/login", { replace: true });
+                } catch (error) {
+                  setCancelError(error);
+                }
+              }}
+            >
+              Hủy khôi phục và đăng xuất
+            </button>
+          ) : (
+            <>
+              <Link to={register ? "/login" : "/register"}>
+                {register ? "Đã có tài khoản? Đăng nhập" : "Tạo tài khoản mới"}
+              </Link>
+              <Link to={forgot || reset ? "/login" : "/forgot-password"}>
+                {forgot || reset ? "Về đăng nhập" : "Quên mật khẩu?"}
+              </Link>
+            </>
+          )}
         </div>
       </section>
     </main>

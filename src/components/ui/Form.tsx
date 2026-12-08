@@ -50,6 +50,7 @@ export function Field({
   required = true,
   min,
   max,
+  autoComplete,
 }: {
   label: string;
   name: string;
@@ -58,6 +59,7 @@ export function Field({
   required?: boolean;
   min?: number;
   max?: number;
+  autoComplete?: string;
 }) {
   return (
     <label>
@@ -70,11 +72,12 @@ export function Field({
         min={min}
         max={max}
         autoComplete={
-          name === "password"
+          autoComplete ??
+          (name === "password"
             ? "current-password"
             : name === "email"
               ? "email"
-              : "off"
+              : "off")
         }
       />
     </label>

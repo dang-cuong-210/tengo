@@ -35,6 +35,8 @@ function Protected() {
       </div>
     );
   if (!session) return <Navigate to="/login" replace />;
+  if (sessionStorage.getItem("tengo-recovery") === "1")
+    return <Navigate to="/reset-password" replace />;
   return <WorkspaceGuard />;
 }
 function WorkspaceGuard() {
@@ -98,7 +100,7 @@ export function Router() {
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         {["login", "register", "forgot-password", "reset-password"].map((p) => (
-          <Route key={p} path={p} element={<AuthPage />} />
+          <Route key={p} path={p} element={<AuthPage key={p} />} />
         ))}
         <Route path="/auth/callback" element={<CallbackPage />} />
         <Route element={<Protected />}>
