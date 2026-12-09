@@ -97,6 +97,7 @@ test("workspace switching, edits, duplicate prevention, archive/restore and sett
   await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
   await page.getByLabel("Tên hiển thị").fill("Mai Anh");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(page.getByRole("status")).toHaveText("Đã hoàn tất.");
   await page.reload();
   await expect(page.getByLabel("Tên hiển thị")).toHaveValue("Mai Anh");
 });
