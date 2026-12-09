@@ -20,6 +20,16 @@ import { KnowledgeDuplicateError } from "../../services/libraryScope";
 import type { KnowledgeItem } from "../../types/knowledge";
 import { useLibraryContext } from "./LibraryLayout";
 import { categories } from "./catalog";
+import { DuplicateNotice } from "./DuplicateNotice";
+import { MissingEditorDraft } from "./MissingEditorDraft";
+import {
+  readKnowledgeDraft,
+  writeKnowledgeDraft,
+  removeKnowledgeDraft,
+  draftFailureMessage,
+  type DraftFailure,
+  type StoredKnowledgeDraft,
+} from "./draftStorage";
 import {
   LibraryBack,
   LibraryEmpty,
@@ -61,10 +71,13 @@ export default function KnowledgeEditor() {
       <>
         <LibraryBack />
         {"code" in query.error && query.error.code === "PGRST116" ? (
-          <LibraryEmpty
-            title="Không tìm thấy kiến thức"
-            text="Kiến thức đã được xóa hoặc không thuộc không gian hiện tại."
-          />
+          <>
+            <LibraryEmpty
+              title="Không tìm thấy kiến thức"
+              text="Kiến thức đã được xóa hoặc không thuộc không gian hiện tại."
+            />
+            <MissingEditorDraft key={id} id={id} />
+          </>
         ) : (
           <LibraryError
             error={query.error}
@@ -103,32 +116,146 @@ function EditorForm({
   const { userId, workspaceId, language } = useLibraryContext(),
     navigate = useNavigate(),
     cache = useQueryClient();
+  const scope = { userId, workspaceId, itemId: item?.id };
+  const [initialRead] = useState(() => {
+    const entry = readKnowledgeDraft(scope);
+    return entry.value && item && entry.value.draft.kind !== item.kind
+      ? { exists: true, error: "invalid" as const, value: undefined }
+      : entry;
+  });
+  const [candidate, setCandidate] = useState(initialRead.value);
+  const [stored, setStored] = useState<StoredKnowledgeDraft>();
+  const [hasStored, setHasStored] = useState(initialRead.exists);
+  const [storageError, setStorageError] = useState<DraftFailure | undefined>(
+    initialRead.error,
+  );
+  const [baseline, setBaseline] = useState(initial);
+  const [baseVersion, setBaseVersion] = useState(item?.updated_at ?? null);
+  const [revision, setRevision] = useState<string | null>(
+    initialRead.value?.revision ?? null,
+  );
+  const [conflict, setConflict] = useState<KnowledgeItem>();
+  const [deleted, setDeleted] = useState(false);
+  const [serverSaved, setServerSaved] = useState<KnowledgeItem>();
+  const [composing, setComposing] = useState(false);
+  const composingNow = useRef(false),
+    submitting = useRef(false);
+  const compositionEndTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const [probe, setProbe] = useState({ title: "", kind: initial.kind });
   const [draft, setDraft] = useState(initial),
     [issues, setIssues] = useState<EditorIssue[]>([]),
     [error, setError] = useState<unknown>(null),
-    [duplicateId, setDuplicateId] = useState<string>();
+    [duplicates, setDuplicates] = useState<KnowledgeItem[]>([]);
   const mounted = useRef(true),
-    errorRef = useRef<HTMLDivElement>(null),
-    nextExample = useRef(0);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+    errorRef = useRef<HTMLDivElement>(null);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  // Keep the freshly fetched conflict until the query cache catches up, then
+  // follow later refetches instead of pinning an old server snapshot.
+  if (conflict && item?.updated_at === conflict.updated_at)
+    setConflict(undefined);
+  const latest = conflict ?? item;
+  const serverChanged = !!item && !!latest && latest.updated_at !== baseVersion;
+  function showConflict(current: KnowledgeItem) {
+    setConflict(current);
+    cache.setQueryData(
+      ["library", userId, workspaceId, "editor", current.id],
+      current,
+    );
+  }
+  function persist(next: EditorDraft, version = baseVersion) {
+    const result = writeKnowledgeDraft(scope, next, version, revision);
+    setStorageError(result.error);
+    if (result.value) {
+      setRevision(result.value.revision);
+      setStored(result.value);
+      setHasStored(true);
+    }
+  }
+  function restoreDraft() {
+    if (!candidate) return;
+    setDraft(candidate.draft);
+    setBaseVersion(candidate.baseUpdatedAt);
+    setStored(candidate);
+    setCandidate(undefined);
+    setStorageError(undefined);
+    setIssues([]);
+    setError(null);
+  }
+  function discardDraft() {
+    if (
+      !window.confirm(
+        "Xóa bản nháp trên thiết bị và bỏ thay đổi trong biểu mẫu này? Dữ liệu trên Supabase không bị xóa.",
+      )
+    )
+      return;
+    const result = removeKnowledgeDraft(scope);
+    if (result.error) {
+      setStorageError(result.error);
+      return;
+    }
+    setRevision(null);
+    setCandidate(undefined);
+    setStored(undefined);
+    setHasStored(false);
+    setStorageError(undefined);
+    if (serverSaved) {
+      navigate(`/library/items/${serverSaved.id}`, { replace: true });
+      return;
+    }
+    const next = newEditorDraft(initial.kind, latest);
+    setDraft(next);
+    setBaseline(next);
+    setBaseVersion(latest?.updated_at ?? null);
+    setConflict(undefined);
+    setIssues([]);
+    setError(null);
+    setDuplicates([]);
+  }
+  function resolveConflict(keepDraft: boolean) {
+    if (!latest) return;
+    const serverDraft = newEditorDraft(latest.kind, latest);
+    setBaseline(serverDraft);
+    setBaseVersion(latest.updated_at);
+    setConflict(latest);
+    setError(null);
+    setIssues([]);
+    cache.setQueryData(
+      ["library", userId, workspaceId, "editor", latest.id],
+      latest,
+    );
+    if (keepDraft) persist(draft, latest.updated_at);
+    else {
+      setDraft(serverDraft);
+      const result = removeKnowledgeDraft(scope, revision);
+      setStorageError(result.error);
+      if (!result.error) {
+        setRevision(null);
+        setStored(undefined);
+        setHasStored(false);
+      }
+    }
+  }
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      clearTimeout(compositionEndTimer.current);
     };
   }, []);
   useEffect(() => {
     if (issues.length || error) errorRef.current?.focus();
   }, [issues, error]);
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || serverSaved) return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", beforeUnload);
     return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [dirty]);
+  }, [dirty, serverSaved]);
   const save = useMutation({
     mutationFn: async (input: ValidKnowledgeInput) => {
       if (!mounted.current) throw { code: "editor_scope_changed" };
@@ -139,14 +266,60 @@ function EditorForm({
       });
       if (!mounted.current) throw { code: "editor_scope_changed" };
       if (duplicates.length) {
-        setDuplicateId(duplicates[0].id);
+        setDuplicates(duplicates);
         throw new KnowledgeDuplicateError();
       }
-      return item
-        ? knowledgeService.update(workspaceId, item.id, input)
-        : knowledgeService.create(workspaceId, input);
+      try {
+        if (item) {
+          const current = await knowledgeService.get(workspaceId, item.id);
+          if (!mounted.current) throw { code: "editor_scope_changed" };
+          if (current.updated_at !== baseVersion) {
+            showConflict(current);
+            throw { code: "editor_conflict" };
+          }
+          return await knowledgeService.update(
+            workspaceId,
+            item.id,
+            input,
+            baseVersion!,
+          );
+        }
+        return await knowledgeService.create(workspaceId, input);
+      } catch (failure) {
+        const code =
+          failure && typeof failure === "object" && "code" in failure
+            ? failure.code
+            : undefined;
+        if (mounted.current && code === "knowledge_duplicate") {
+          const found = await duplicateService.find(workspaceId, {
+            kind: input.kind,
+            title: input.title,
+            excludeId: item?.id,
+          });
+          if (mounted.current) setDuplicates(found);
+        }
+        if (mounted.current && item && code === "PGRST116") {
+          try {
+            const current = await knowledgeService.get(workspaceId, item.id);
+            if (mounted.current) showConflict(current);
+          } catch (readError) {
+            if (
+              readError &&
+              typeof readError === "object" &&
+              "code" in readError &&
+              readError.code === "PGRST116" &&
+              mounted.current
+            )
+              setDeleted(true);
+          }
+          throw { code: "editor_conflict" };
+        }
+        throw failure;
+      }
     },
     onSuccess: (saved) => {
+      const removed = removeKnowledgeDraft(scope, revision);
+      if (mounted.current) setServerSaved(saved);
       cache.setQueryData(
         ["library", userId, workspaceId, "editor", saved.id],
         saved,
@@ -158,23 +331,83 @@ function EditorForm({
       void cache.invalidateQueries({
         queryKey: ["library", userId, workspaceId],
       });
+      if (mounted.current && removed.error) {
+        setStorageError(removed.error);
+        return;
+      }
       if (mounted.current)
         navigate(`/library/items/${saved.id}`, { replace: true });
     },
     onError: (failure) => {
       if (mounted.current) setError(failure);
     },
+    onSettled: () => {
+      submitting.current = false;
+    },
   });
+  useEffect(() => {
+    if (composing || candidate || save.isPending || serverSaved) return;
+    const timer = setTimeout(
+      () => setProbe({ title: draft.title.trim(), kind: draft.kind }),
+      450,
+    );
+    return () => clearTimeout(timer);
+  }, [
+    draft.title,
+    draft.kind,
+    composing,
+    candidate,
+    save.isPending,
+    serverSaved,
+  ]);
+  const advisory = useQuery({
+    queryKey: [
+      "library",
+      userId,
+      workspaceId,
+      "editor-duplicates",
+      item?.id,
+      probe.kind,
+      probe.title,
+    ],
+    queryFn: () =>
+      duplicateService.find(workspaceId, {
+        kind: probe.kind,
+        title: probe.title,
+        excludeId: item?.id,
+      }),
+    enabled:
+      !!probe.title &&
+      !composing &&
+      !candidate &&
+      !save.isPending &&
+      !serverSaved,
+    retry: false,
+  });
+  const matchesProbe =
+    probe.title === draft.title.trim() &&
+    probe.kind === draft.kind &&
+    !composing &&
+    !candidate;
+  const found = duplicates.length
+    ? duplicates
+    : matchesProbe
+      ? (advisory.data ?? [])
+      : [];
   function change<K extends keyof EditorDraft>(key: K, value: EditorDraft[K]) {
-    setDraft((current) => ({ ...current, [key]: value }));
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    persist(next);
     setIssues([]);
     setError(null);
-    setDuplicateId(undefined);
+    setDuplicates([]);
   }
   function cancel() {
     if (
       !dirty ||
-      window.confirm("Bạn có thay đổi chưa lưu. Hủy những thay đổi này?")
+      window.confirm(
+        "Bạn có thay đổi chưa đồng bộ lên Supabase. Rời biểu mẫu? Bản nháp đã lưu trên thiết bị vẫn được giữ.",
+      )
     )
       navigate(cancelTo);
   }
@@ -278,30 +511,161 @@ function EditorForm({
             <span>Các trường có * là bắt buộc.</span>
           </p>
           <p className="editor-workspace-note">
-            Hãy lưu trước khi chuyển không gian; biểu mẫu sẽ được làm mới khi
-            đổi workspace.
+            Bản nháp chỉ lưu trên thiết bị này, tách theo tài khoản và không
+            gian học; chưa được đồng bộ lên Supabase.
           </p>
         </div>
       </header>
+      <section
+        className="editor-draft-panel card"
+        aria-label="Bản nháp trên thiết bị"
+      >
+        {candidate ? (
+          <>
+            <h2>Có bản nháp chưa đồng bộ</h2>
+            <p>
+              {candidate.draft.title || "Chưa có tiêu đề"} ·{" "}
+              {new Date(candidate.savedAt).toLocaleString("vi-VN")}
+            </p>
+            <button type="button" onClick={restoreDraft}>
+              Khôi phục bản nháp
+            </button>
+          </>
+        ) : (
+          <p role="status">
+            {serverSaved
+              ? "Đã lưu kiến thức lên Supabase."
+              : storageError
+                ? draftFailureMessage(storageError)
+                : stored
+                  ? "Đã lưu bản nháp trên thiết bị. Chưa đồng bộ lên Supabase."
+                  : dirty
+                    ? "Thay đổi chưa được đồng bộ lên Supabase."
+                    : "Bản nháp sẽ tự lưu trên thiết bị khi bạn nhập."}
+          </p>
+        )}
+        {stored && !storageError && (
+          <small>
+            Lưu lúc {new Date(stored.savedAt).toLocaleString("vi-VN")}
+          </small>
+        )}
+        {serverSaved && (
+          <>
+            {storageError && (
+              <p>
+                {draftFailureMessage(storageError)} Chưa xóa được bản nháp;
+                không cần lưu kiến thức lần nữa.
+              </p>
+            )}
+            <Link to={`/library/items/${serverSaved.id}`}>
+              Xem kiến thức đã lưu
+            </Link>
+          </>
+        )}
+        {(hasStored || candidate || dirty || storageError) && (
+          <button
+            type="button"
+            disabled={save.isPending}
+            onClick={discardDraft}
+          >
+            Xóa bản nháp
+          </button>
+        )}
+      </section>
+      {!candidate && !serverSaved && (serverChanged || deleted) && (
+        <section className="editor-conflict card" aria-label="Xung đột dữ liệu">
+          <h2>Dữ liệu trên server đã thay đổi</h2>
+          {deleted ? (
+            <p>
+              Kiến thức đã bị xóa hoặc không còn truy cập được. Bản nháp vẫn
+              được giữ trên thiết bị; không thể ghi đè bản server.
+            </p>
+          ) : (
+            <>
+              <p>
+                Bản nháp dựa trên phiên bản cũ. Đối chiếu nội dung trước khi
+                tiếp tục; chưa có thay đổi nào được ghi lên server.
+              </p>
+              <h3>{latest?.title}</h3>
+              <p className="detail-text">{latest?.meaning}</p>
+              <Link
+                to={`/library/items/${item!.id}`}
+                target="_blank"
+                rel="noopener"
+              >
+                Mở toàn bộ bản server trong tab mới
+              </Link>
+              <div className="metadata-actions">
+                <button type="button" onClick={() => resolveConflict(false)}>
+                  Dùng bản server
+                </button>
+                <button type="button" onClick={() => resolveConflict(true)}>
+                  Giữ bản nháp, đối chiếu phiên bản mới
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+      <DuplicateNotice
+        items={found}
+        onEdit={() => {
+          setError(null);
+          setIssues([]);
+          document.getElementById("editor-title")?.focus();
+        }}
+      />
+      {matchesProbe && advisory.isError && (
+        <p className="detail-muted">
+          Chưa kiểm tra trùng được. Ứng dụng sẽ kiểm tra lại trước khi lưu.
+        </p>
+      )}
       <form
         className="knowledge-editor card"
         noValidate
         aria-busy={save.isPending}
+        onCompositionStart={() => {
+          clearTimeout(compositionEndTimer.current);
+          composingNow.current = true;
+          setComposing(true);
+        }}
+        onCompositionEnd={() => {
+          // Let the native IME commit normally. Keep submit blocked through the
+          // rest of this event turn instead of preventing Enter's IME default.
+          clearTimeout(compositionEndTimer.current);
+          compositionEndTimer.current = setTimeout(() => {
+            composingNow.current = false;
+          }, 0);
+          setComposing(false);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
-          if (save.isPending) return;
+          if (
+            save.isPending ||
+            submitting.current ||
+            composingNow.current ||
+            candidate ||
+            serverChanged ||
+            deleted ||
+            serverSaved
+          )
+            return;
           setError(null);
-          setDuplicateId(undefined);
+          setDuplicates([]);
           const parsed = validateEditor(draft);
           if (!parsed.success) {
             setIssues(parsed.issues);
             return;
           }
           setIssues([]);
+          submitting.current = true;
           save.mutate(parsed.data);
         }}
       >
-        <fieldset disabled={save.isPending} className="editor-fields">
+        <fieldset
+          disabled={save.isPending || !!candidate || !!serverSaved}
+          className="editor-fields"
+        >
           <legend className="sr-only">Nội dung kiến thức</legend>
           {group(
             "Thông tin chung",
@@ -534,7 +898,7 @@ function EditorForm({
                   change("examples", [
                     ...draft.examples,
                     {
-                      id: `new-${nextExample.current++}`,
+                      id: `new-${crypto.randomUUID()}`,
                       text: "",
                       translation: "",
                     },
@@ -572,11 +936,14 @@ function EditorForm({
                 ))}
               </ul>
             )}
-            {!!error && <p>{knowledgeWriteError(error)}</p>}
-            {duplicateId && (
-              <Link to={`/library/items/${duplicateId}`}>
-                Xem kiến thức đã có
-              </Link>
+            {!!error && (
+              <p>
+                {typeof error === "object" &&
+                "code" in error &&
+                error.code === "editor_conflict"
+                  ? "Không thể lưu vì bản server đã thay đổi. Hãy đối chiếu dữ liệu; bản nháp của bạn vẫn được giữ."
+                  : knowledgeWriteError(error)}
+              </p>
             )}
           </div>
         )}
@@ -584,7 +951,17 @@ function EditorForm({
           <button type="button" disabled={save.isPending} onClick={cancel}>
             Hủy
           </button>
-          <button className="primary" type="submit" disabled={save.isPending}>
+          <button
+            className="primary"
+            type="submit"
+            disabled={
+              save.isPending ||
+              !!candidate ||
+              serverChanged ||
+              deleted ||
+              !!serverSaved
+            }
+          >
             <Save size={17} aria-hidden="true" />
             {save.isPending ? "Đang lưu…" : "Lưu kiến thức"}
           </button>

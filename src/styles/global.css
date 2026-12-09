@@ -1758,3 +1758,41 @@ code {
     grid-column: 1 / -1;
   }
 }
+
+.editor-draft-panel,
+.editor-conflict,
+.editor-duplicate {
+  padding: 20px;
+  margin: 18px 0;
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.editor-draft-panel {
+  border-left: 3px solid var(--accent);
+}
+.editor-conflict {
+  border-left: 3px solid var(--primary);
+}
+.editor-duplicate article {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.editor-draft-panel button,
+.editor-duplicate button {
+  justify-self: start;
+  min-height: 44px;
+}
+.editor-conflict .metadata-actions button {
+  white-space: normal;
+  text-align: left;
+}
+.draft-recovery-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 360px;
+  overflow-y: auto;
+  font-size: 14px;
+}

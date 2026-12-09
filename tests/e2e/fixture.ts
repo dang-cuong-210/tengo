@@ -8,10 +8,11 @@ export async function fixture(
   {
     signedIn = true,
     onboarded = true,
-  }: { signedIn?: boolean; onboarded?: boolean } = {},
+    accountId = uid,
+  }: { signedIn?: boolean; onboarded?: boolean; accountId?: string } = {},
 ) {
   const user = {
-    id: uid,
+    id: accountId,
     aud: "authenticated",
     role: "authenticated",
     email: "test@example.test",
@@ -23,7 +24,7 @@ export async function fixture(
     `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.test-signature`;
   const session = {
     access_token: jwt({
-      sub: uid,
+      sub: accountId,
       exp: 4102444800,
       aud: "authenticated",
       role: "authenticated",
@@ -35,12 +36,12 @@ export async function fixture(
     user,
   };
   const profile = {
-    id: uid,
+    id: accountId,
     display_name: onboarded ? "Mai" : "",
     avatar_url: null,
   };
   const settings = {
-    user_id: uid,
+    user_id: accountId,
     active_language_id: onboarded ? jaId : null,
     theme: "system",
     timezone: "UTC",
@@ -50,7 +51,7 @@ export async function fixture(
     ? [
         {
           id: jaId,
-          user_id: uid,
+          user_id: accountId,
           language_code: "ja",
           name: "Japanese",
           native_name: "日本語",
@@ -61,7 +62,7 @@ export async function fixture(
         },
         {
           id: enId,
-          user_id: uid,
+          user_id: accountId,
           language_code: "en",
           name: "English",
           native_name: "English",
@@ -74,7 +75,7 @@ export async function fixture(
     : [];
   const goals = languages.map((l) => ({
     language_id: l.id,
-    user_id: uid,
+    user_id: accountId,
     daily_new_items_goal: 10,
     daily_review_goal: 20,
     daily_study_minutes: 15,
@@ -113,7 +114,7 @@ export async function fixture(
         languages.push({
           ...l,
           id,
-          user_id: uid,
+          user_id: accountId,
           icon: null,
           sort_order: languages.length,
           is_archived: false,
@@ -121,7 +122,7 @@ export async function fixture(
         goals.push({
           ...(body?.p_goals as (typeof goals)[number]),
           language_id: id,
-          user_id: uid,
+          user_id: accountId,
         });
         if (!settings.active_language_id) settings.active_language_id = id;
         result = id;
@@ -152,7 +153,7 @@ export async function fixture(
           languages.push({
             ...input,
             id,
-            user_id: uid,
+            user_id: accountId,
             icon: null,
             sort_order: languages.length,
             is_archived: false,
@@ -160,7 +161,7 @@ export async function fixture(
           goals.push({
             ...(body?.p_goals as (typeof goals)[number]),
             language_id: id,
-            user_id: uid,
+            user_id: accountId,
           });
         }
         profile.display_name = String(body?.p_name);

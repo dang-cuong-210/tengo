@@ -11,9 +11,12 @@ const canonical = (value: string) =>
   value.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
 export async function editorFixture(
   page: Page,
-  { seed = [] }: { seed?: KnowledgeInput[] } = {},
+  {
+    seed = [],
+    accountId = uid,
+  }: { seed?: KnowledgeInput[]; accountId?: string } = {},
 ) {
-  const foundation = await fixture(page),
+  const foundation = await fixture(page, { accountId }),
     rows: KnowledgeItemRow[] = [],
     requests: {
       url: URL;
@@ -22,14 +25,15 @@ export async function editorFixture(
     }[] = [];
   let failWrite: string | undefined,
     holdDuplicate = false,
-    releaseDuplicate: (() => void) | undefined;
+    beforePatch: (() => void) | undefined;
+  const duplicateWaiters: (() => void)[] = [];
   function record(input: KnowledgeInput, languageId = jaId): KnowledgeItemRow {
     const parsed = knowledgeInputSchema.parse(input);
     return {
       ...parsed,
       attributes: parsed.attributes as Json,
       id: crypto.randomUUID(),
-      user_id: uid,
+      user_id: accountId,
       language_id: languageId,
       created_at: new Date(
         Date.UTC(2026, 11, 8, 0, 0, rows.length),
@@ -78,13 +82,13 @@ export async function editorFixture(
     if (table === "find_knowledge_duplicates") {
       if (holdDuplicate)
         await new Promise<void>((resolve) => {
-          releaseDuplicate = resolve;
+          duplicateWaiters.push(resolve);
         });
       await route.fulfill({
         status: 200,
         json: rows.filter(
           (row) =>
-            row.user_id === uid &&
+            row.user_id === accountId &&
             row.language_id === body?.p_language_id &&
             row.kind === body?.p_kind &&
             row.normalized_title === canonical(String(body?.p_title)) &&
@@ -112,6 +116,11 @@ export async function editorFixture(
         return true;
       });
     }
+    if (method === "PATCH" && beforePatch) {
+      const apply = beforePatch;
+      beforePatch = undefined;
+      apply();
+    }
     let data = rows.filter(matches);
     if (["POST", "PATCH"].includes(method)) {
       if (failWrite) {
@@ -120,7 +129,7 @@ export async function editorFixture(
       }
       if (method === "POST") {
         if (
-          body?.user_id !== uid ||
+          body?.user_id !== accountId ||
           !foundation.languages.some(
             (language) => language.id === body?.language_id,
           )
@@ -145,7 +154,7 @@ export async function editorFixture(
         }
     }
     data = data
-      .filter((row) => row.user_id === uid)
+      .filter((row) => row.user_id === accountId)
       .sort(
         (a, b) =>
           b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id),
@@ -172,6 +181,9 @@ export async function editorFixture(
   return {
     ...foundation,
     rows,
+    beforeNextPatch: (apply: () => void) => {
+      beforePatch = apply;
+    },
     requests,
     failWrites: (code?: string) => {
       failWrite = code;
@@ -181,7 +193,7 @@ export async function editorFixture(
     },
     releaseDuplicate: () => {
       holdDuplicate = false;
-      releaseDuplicate?.();
+      duplicateWaiters.splice(0).forEach((resolve) => resolve());
     },
   };
 }

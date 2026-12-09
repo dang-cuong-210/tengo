@@ -137,23 +137,26 @@ export const knowledgeService = {
     ).map((row) => knowledgeRecord(row as unknown as KnowledgeItemRow));
   },
   // Replace editable fields atomically: attributes always match the supplied kind.
-  async update(workspaceId: string, id: string, input: KnowledgeInput) {
+  async update(
+    workspaceId: string,
+    id: string,
+    input: KnowledgeInput,
+    expectedUpdatedAt?: string,
+  ) {
     const itemId = libraryIdSchema.parse(id),
       payload = knowledgeInputSchema.parse(input);
     const { client, userId, languageId } = await libraryScope(workspaceId);
-    return knowledgeRecord(
-      knowledgeResult(
-        await client
-          .from("knowledge_items")
-          .update({ ...payload, attributes: payload.attributes as Json })
-          .eq("user_id", userId)
-          .eq("language_id", languageId)
-          .eq("id", itemId)
-          .is("deleted_at", null)
-          .select()
-          .single(),
-      ),
-    );
+    if (expectedUpdatedAt && !Number.isFinite(Date.parse(expectedUpdatedAt)))
+      throw new Error("Invalid knowledge revision");
+    let query = client
+      .from("knowledge_items")
+      .update({ ...payload, attributes: payload.attributes as Json })
+      .eq("user_id", userId)
+      .eq("language_id", languageId)
+      .eq("id", itemId)
+      .is("deleted_at", null);
+    if (expectedUpdatedAt) query = query.eq("updated_at", expectedUpdatedAt);
+    return knowledgeRecord(knowledgeResult(await query.select().single()));
   },
   async softDelete(workspaceId: string, id: string) {
     const itemId = libraryIdSchema.parse(id);

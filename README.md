@@ -1,8 +1,8 @@
 # Tengo — Beyond words.
 
-Personal Language Learning Hub · 天語 · Phase 2.4 Search, Tags & Collections.
+Personal Language Learning Hub · 天語 · Phase 2.5 Duplicate Management & Draft Protection.
 
-Library hỗ trợ CRUD kiến thức, tìm kiếm/bộ lọc lưu trong URL, quản lý tags và bộ sưu tập theo workspace. Xem [Search, Tags & Collections](docs/knowledge-organization.md), [Knowledge Editor](docs/knowledge-editor.md) và [Knowledge Database](docs/knowledge-database.md).
+Library hỗ trợ CRUD kiến thức, tìm kiếm/bộ lọc lưu trong URL, tags/bộ sưu tập, xem nội dung trùng và lưu nháp local theo tài khoản/workspace/mục sửa. Xem [Duplicate & Draft Protection](docs/knowledge-drafts.md), [Search, Tags & Collections](docs/knowledge-organization.md), [Knowledge Editor](docs/knowledge-editor.md) và [Knowledge Database](docs/knowledge-database.md).
 
 React + TypeScript strict + Vite + Tailwind CSS, React Router, Supabase Auth/PostgreSQL, Zod, TanStack Query và Lucide. UI ưu tiên iPhone; sidebar desktop, bottom navigation mobile, light/dark/system. Không có AI API, flashcards, FSRS hoặc số liệu học tập giả.
 
@@ -31,7 +31,7 @@ Mở `http://127.0.0.1:5173`. Khi thay đổi biến môi trường, khởi đ�
 
 ## Database thử nghiệm
 
-Migrations: `supabase/migrations/20261207210608_foundation.sql` và `supabase/migrations/20261208090000_knowledge_library.sql`. Phase 2.4 không thêm migration.
+Migrations: `supabase/migrations/20261207210608_foundation.sql` và `supabase/migrations/20261208090000_knowledge_library.sql`. Phase 2.5 không thêm migration.
 
 Với Docker và Supabase CLI đã cài:
 
@@ -111,7 +111,7 @@ Playwright chạy SDK và UI thật, chặn API bằng fixture ở biên network
 
 Nếu chạy trong sandbox thay đổi cache browser theo process, đặt `PLAYWRIGHT_BROWSERS_PATH` đến thư mục ổn định rồi cài browser và chạy tests với cùng biến đó.
 
-GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, build và toàn bộ E2E Chromium; các luồng Search/Tags/Collections được kiểm tra thêm bằng WebKit. Build tạo artifact Vite; không deploy Production.
+GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, build và toàn bộ E2E Chromium; Search/Tags/Collections và Duplicate/Draft Protection được kiểm tra thêm bằng WebKit. Build tạo artifact Vite; không deploy Production.
 
 ## Vercel preview và GitHub
 

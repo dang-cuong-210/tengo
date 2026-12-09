@@ -134,6 +134,18 @@ const scoped = (r: RequestRecord) => {
   expect(r.url.searchParams.get("language_id")).toBe("eq." + workspace);
 };
 describe("knowledge services at the HTTP boundary", () => {
+  it("conditions editor writes on the original server revision without dropping ownership guards", async () => {
+    const version = "2026-12-09T01:02:03.123456+00:00";
+    await knowledgeService.update(workspace, id, input, version);
+    const req = rest()[0];
+    scoped(req);
+    expect(req.url.searchParams.get("updated_at")).toBe(`eq.${version}`);
+    expect(req.url.searchParams.get("deleted_at")).toBe("is.null");
+    failure = { status: 406, code: "PGRST116" };
+    await expect(
+      knowledgeService.update(workspace, id, input, version),
+    ).rejects.toMatchObject({ code: "PGRST116" });
+  });
   it("combines CJK, kind, all tags and collection with server pagination and stable ascending ordering", async () => {
     await knowledgeService.list(workspace, {
       search: "漢字",

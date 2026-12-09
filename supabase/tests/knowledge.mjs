@@ -585,6 +585,12 @@ try {
     bc = await collection(bja, "Beginner"),
     bkt = await attach(bja, bi.id, bt.id),
     bci = await member(bja, bi.id, bc.id);
+  const editorRevision = (
+    await row(
+      "select updated_at::text revision from public.knowledge_items where id=$1",
+      [bi.id],
+    )
+  ).revision;
   await ok("RLS SELECT isolates two accounts on all five tables", async () => {
     for (const table of tables)
       assert.equal(
@@ -680,6 +686,68 @@ try {
       );
       assert.deepEqual(next.created_at, old.created_at);
       assert.ok(next.updated_at.getTime() >= old.created_at.getTime());
+    },
+  );
+  await ok(
+    "editor compare-and-swap prevents stale writes and preserves account/workspace guards",
+    async () => {
+      const conditional =
+        "update public.knowledge_items set meaning=$1 where id=$2 and user_id=$3 and language_id=$4 and deleted_at is null and updated_at=$5::timestamptz returning id,updated_at::text revision";
+      const first = (
+        await query(conditional, [
+          "Reviewed winner",
+          bi.id,
+          b,
+          bja,
+          editorRevision,
+        ])
+      ).rows;
+      assert.equal(first.length, 1);
+      assert.notEqual(first[0].revision, editorRevision);
+      assert.equal(
+        (
+          await query(conditional, [
+            "Stale overwrite",
+            bi.id,
+            b,
+            bja,
+            editorRevision,
+          ])
+        ).rows.length,
+        0,
+      );
+      assert.equal(
+        (
+          await query(conditional, [
+            "Wrong workspace",
+            bi.id,
+            b,
+            ja,
+            first[0].revision,
+          ])
+        ).rows.length,
+        0,
+      );
+      assert.equal(
+        (
+          await query(conditional, [
+            "Wrong owner",
+            bi.id,
+            a,
+            bja,
+            first[0].revision,
+          ])
+        ).rows.length,
+        0,
+      );
+      assert.equal(
+        (
+          await row("select meaning from public.knowledge_items where id=$1", [
+            bi.id,
+          ])
+        ).meaning,
+        "Reviewed winner",
+      );
     },
   );
   await sql("reset role;set role anon");
