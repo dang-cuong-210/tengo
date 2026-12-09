@@ -8,6 +8,8 @@ Các route Auth/callback, Dashboard, onboarding, settings/account/languages nay 
 
 Vite 8/Rolldown tách React runtime/Router, Supabase và validation thành các chunk dùng chung theo package. Không tăng ngưỡng cảnh báo, không bỏ chức năng, font CJK hoặc validation.
 
+QA ảnh 320 px phát hiện `body` có min-width cứng 320 px gây tràn khi scrollbar dọc chiếm chiều rộng. Đã bỏ giới hạn này, kiểm tra theo `documentElement.clientWidth` và thêm ca reserved scrollbar gutter ở cả bốn kích thước; không che nội dung bằng overflow hidden.
+
 Nguồn hướng dẫn: [React lazy](https://react.dev/reference/react/lazy), [Vite production build](https://vite.dev/guide/build), [Rolldown manual code splitting](https://rolldown.rs/in-depth/manual-code-splitting).
 
 ## Số đo trước/sau
@@ -19,9 +21,9 @@ Nguồn hướng dẫn: [React lazy](https://react.dev/reference/react/lazy), [V
 | Entry                            | 646,758 KB |  58,500 KB |
 | Chunk lớn nhất                   | 646,758 KB | 257,900 KB |
 | Đồ thị import tĩnh ban đầu       | 646,758 KB | 626,785 KB |
-| Gzip đồ thị tĩnh ban đầu         | 186,064 KB | 182,851 KB |
+| Gzip đồ thị tĩnh ban đầu         | 186,064 KB | 182,857 KB |
 | Tất cả JS, kể cả route chưa dùng | 726,056 KB | 730,602 KB |
-| Gzip tất cả JS                   | 216,092 KB | 224,277 KB |
+| Gzip tất cả JS                   | 216,092 KB | 224,343 KB |
 
 Entry giảm khoảng 91%; tổng JS tĩnh ban đầu giảm khoảng 3,1% (gzip khoảng 1,7%). Tổng toàn bộ JS tăng khoảng 0,6% và tổng gzip tăng khoảng 3,8% do overhead các chunk. Không diễn giải mức giảm entry thành tốc độ tải nhanh hơn 91%. Đồ thị tĩnh chưa gồm các route lazy được chọn sau khi React render, CSS, fonts hoặc dữ liệu API. LCP/INP và hiệu năng mạng trên iPhone thật chưa được đo.
 

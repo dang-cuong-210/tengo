@@ -8,9 +8,30 @@ const field = (page: Page, name: string) =>
 const noOverflow = async (page: Page) =>
   expect(
     await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
     ),
   ).toBe(true);
+test("reserved scrollbar gutter fits all mobile widths", async ({ page }) => {
+  await editorFixture(page);
+  await page.goto("/library");
+  await expect(
+    page.getByRole("heading", { name: "Thư viện", exact: true }),
+  ).toBeVisible();
+  await page.addStyleTag({ content: "html { scrollbar-gutter: stable; }" });
+  for (const width of [320, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await noOverflow(page);
+    expect(
+      await page.evaluate(
+        () =>
+          document.body.getBoundingClientRect().width <=
+          document.documentElement.getBoundingClientRect().width,
+      ),
+    ).toBe(true);
+  }
+});
 for (const width of [320, 375, 390, 430]) {
   test(`acceptance ${width}px: multilingual editor, short viewport, dialog and navigation`, async ({
     page,
