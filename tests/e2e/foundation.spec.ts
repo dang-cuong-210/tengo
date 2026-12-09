@@ -120,6 +120,9 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
     });
     await expect(nav).toBeVisible();
     await nav.getByRole("link", { name: "Library", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Thư viện", exact: true }),
+    ).toBeVisible();
     await page.reload();
     await expect(
       page.getByRole("heading", { name: "Thư viện", exact: true }),
@@ -129,6 +132,7 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
       .locator(width < 1024 ? ".mobile-header .wordmark" : ".sidebar .wordmark")
       .click();
     await expect(page).toHaveURL(/dashboard$/);
+    await expect(page.getByRole("heading", { name: /Xin chào/ })).toBeVisible();
     await page.screenshot({
       path: `docs/preview-${width}.png`,
       fullPage: true,
@@ -136,10 +140,14 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
     if (width === 390)
       await page.screenshot({ path: "docs/preview-mobile.png" });
     if (width < 1024) {
-      await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-      const footer = await page.locator(".page-footer").boundingBox();
-      const bottom = await nav.boundingBox();
-      expect(footer!.y + footer!.height).toBeLessThan(bottom!.y);
+      await expect
+        .poll(async () => {
+          await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+          const footer = await page.locator(".page-footer").boundingBox();
+          const bottom = await nav.boundingBox();
+          return !!footer && !!bottom && footer.y + footer.height < bottom.y;
+        })
+        .toBe(true);
       await expect(
         page.getByRole("navigation", { name: "Điều hướng chính" }),
       ).not.toBeVisible();
