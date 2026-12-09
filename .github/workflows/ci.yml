@@ -17,7 +17,8 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
-      - run: npx playwright test tests/e2e/organization.spec.ts tests/e2e/drafts.spec.ts --browser=webkit
+      - run: npm run test:e2e -- --browser=webkit
+      - run: npm run test:built
       - uses: actions/upload-artifact@v4
         if: always()
         with:

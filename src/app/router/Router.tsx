@@ -12,14 +12,42 @@ import { useWorkspace } from "../../hooks/useWorkspace";
 import { Loading, ErrorNotice } from "../../components/feedback/Feedback";
 import { configured } from "../../lib/supabase/client";
 import { AppLayout } from "../layouts/AppLayout";
-import { AuthPage } from "../../features/auth/AuthPage";
-import { CallbackPage } from "../../features/auth/CallbackPage";
-import { Dashboard } from "../../features/dashboard/Dashboard";
-import { Onboarding } from "../../features/onboarding/Onboarding";
-import { SettingsPage } from "../../features/settings/SettingsPage";
-import { AccountPage } from "../../features/settings/AccountPage";
-import { LanguagesPage } from "../../features/languages/LanguagesPage";
 import { lazy, Suspense } from "react";
+const AuthPage = lazy(() =>
+  import("../../features/auth/AuthPage").then((module) => ({
+    default: module.AuthPage,
+  })),
+);
+const CallbackPage = lazy(() =>
+  import("../../features/auth/CallbackPage").then((module) => ({
+    default: module.CallbackPage,
+  })),
+);
+const Dashboard = lazy(() =>
+  import("../../features/dashboard/Dashboard").then((module) => ({
+    default: module.Dashboard,
+  })),
+);
+const Onboarding = lazy(() =>
+  import("../../features/onboarding/Onboarding").then((module) => ({
+    default: module.Onboarding,
+  })),
+);
+const SettingsPage = lazy(() =>
+  import("../../features/settings/SettingsPage").then((module) => ({
+    default: module.SettingsPage,
+  })),
+);
+const AccountPage = lazy(() =>
+  import("../../features/settings/AccountPage").then((module) => ({
+    default: module.AccountPage,
+  })),
+);
+const LanguagesPage = lazy(() =>
+  import("../../features/languages/LanguagesPage").then((module) => ({
+    default: module.LanguagesPage,
+  })),
+);
 const TagManager = lazy(() => import("../../features/library/MetadataManager"));
 const Library = lazy(() => import("../../features/library/Library"));
 const LibraryLayout = lazy(() =>
@@ -44,6 +72,7 @@ const CollectionView = lazy(() =>
     default: module.CollectionView,
   })),
 );
+// These small placeholder pages do not warrant another network request.
 import Practice from "../../features/practice/Practice";
 import AiTutor from "../../features/ai-tutor/AiTutor";
 import Statistics from "../../features/statistics/Statistics";
@@ -121,51 +150,55 @@ export function Router() {
   if (!configured) return <MissingConfiguration />;
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        {["login", "register", "forgot-password", "reset-password"].map((p) => (
-          <Route key={p} path={p} element={<AuthPage key={p} />} />
-        ))}
-        <Route path="/auth/callback" element={<CallbackPage />} />
-        <Route element={<Protected />}>
-          <Route path="/onboarding" element={<Onboarding />} />
-          <Route element={<AppLayout />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route
-              path="/library"
-              element={
-                <Suspense fallback={<Loading />}>
-                  <LibraryLayout />
-                </Suspense>
-              }
-            >
-              <Route index element={<Library />} />
-              <Route path="new" element={<KnowledgeEditor />} />
-              <Route path="items/:id/edit" element={<KnowledgeEditor />} />
-              <Route path="category/:kind" element={<CategoryView />} />
-              <Route path="items/:id" element={<KnowledgeDetail />} />
-              <Route path="tags" element={<TagManager />} />
-              <Route path="collections" element={<CollectionsView />} />
-              <Route path="collections/:id" element={<CollectionView />} />
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          {["login", "register", "forgot-password", "reset-password"].map(
+            (p) => (
+              <Route key={p} path={p} element={<AuthPage key={p} />} />
+            ),
+          )}
+          <Route path="/auth/callback" element={<CallbackPage />} />
+          <Route element={<Protected />}>
+            <Route path="/onboarding" element={<Onboarding />} />
+            <Route element={<AppLayout />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route
+                path="/library"
+                element={
+                  <Suspense fallback={<Loading />}>
+                    <LibraryLayout />
+                  </Suspense>
+                }
+              >
+                <Route index element={<Library />} />
+                <Route path="new" element={<KnowledgeEditor />} />
+                <Route path="items/:id/edit" element={<KnowledgeEditor />} />
+                <Route path="category/:kind" element={<CategoryView />} />
+                <Route path="items/:id" element={<KnowledgeDetail />} />
+                <Route path="tags" element={<TagManager />} />
+                <Route path="collections" element={<CollectionsView />} />
+                <Route path="collections/:id" element={<CollectionView />} />
+              </Route>
+              <Route path="/practice" element={<Practice />} />
+              <Route path="/ai-tutor" element={<AiTutor />} />
+              <Route path="/statistics" element={<Statistics />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/settings/languages" element={<LanguagesPage />} />
+              <Route path="/settings/account" element={<AccountPage />} />
             </Route>
-            <Route path="/practice" element={<Practice />} />
-            <Route path="/ai-tutor" element={<AiTutor />} />
-            <Route path="/statistics" element={<Statistics />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/settings/languages" element={<LanguagesPage />} />
-            <Route path="/settings/account" element={<AccountPage />} />
           </Route>
-        </Route>
-        <Route
-          path="*"
-          element={
-            <main className="status">
-              <h1>404 · Không tìm thấy trang</h1>
-              <Link to="/dashboard">Về Dashboard</Link>
-            </main>
-          }
-        />
-      </Routes>
+          <Route
+            path="*"
+            element={
+              <main className="status">
+                <h1>404 · Không tìm thấy trang</h1>
+                <Link to="/dashboard">Về Dashboard</Link>
+              </main>
+            }
+          />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

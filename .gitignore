@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.bundle-test-dist/
 .env*
 !.env.example
 playwright-report/

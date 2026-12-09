@@ -1,5 +1,7 @@
 import { Outlet, Link } from "react-router-dom";
 import { Settings } from "lucide-react";
+import { Suspense } from "react";
+import { Loading } from "../../components/feedback/Feedback";
 import {
   Navigation,
   Wordmark,
@@ -35,7 +37,9 @@ export function AppLayout() {
         </Link>
       </header>
       <main id="main-content" className="main-content">
-        <Outlet />
+        <Suspense fallback={<Loading />}>
+          <Outlet />
+        </Suspense>
       </main>
       <Navigation mobile />
     </div>

@@ -1,0 +1,76 @@
+import { test, expect } from "@playwright/test";
+import { fixture } from "../e2e/fixture";
+import { editorFixture } from "../e2e/editorFixture";
+test("cold built login defers routes; navigation and deep-link reload load real chunks", async ({
+  page,
+}) => {
+  await fixture(page, { signedIn: false });
+  const scripts: string[] = [];
+  const crashes: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.endsWith(".js")) scripts.push(r.url());
+  });
+  page.on("pageerror", (error) => crashes.push(error.message));
+  await page.goto("/login");
+  await expect(
+    page.getByRole("heading", { name: "Chào mừng trở lại" }),
+  ).toBeVisible();
+  expect(scripts.some((x) => x.includes("/AuthPage-"))).toBe(true);
+  expect(
+    scripts.some((x) => /\/(Dashboard|LanguagesPage|KnowledgeEditor)-/.test(x)),
+  ).toBe(false);
+  await page.getByLabel("Email", { exact: true }).fill("test@example.test");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("test-only-password");
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: /Xin chào, Mai/ }),
+  ).toBeVisible();
+  expect(scripts.some((x) => x.includes("/Dashboard-"))).toBe(true);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Ngôn ngữ & mục tiêu", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Ngôn ngữ của bạn", exact: true }),
+  ).toBeVisible();
+  expect(scripts.some((x) => x.includes("/LanguagesPage-"))).toBe(true);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Ngôn ngữ của bạn", exact: true }),
+  ).toBeVisible();
+  expect(crashes).toEqual([]);
+});
+test("failed editor chunk has a reload path and preserves the local draft", async ({
+  page,
+}) => {
+  await editorFixture(page);
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.goto("/library/new");
+  await page
+    .getByRole("textbox", { name: "Tiêu đề", exact: true })
+    .fill("日本 中文 English");
+  await page
+    .getByRole("textbox", { name: "Nghĩa", exact: true })
+    .fill("Bản nhập cần được giữ");
+  await expect(page.getByRole("status")).toContainText("Đã lưu bản nháp");
+  // A new document clears the module cache but preserves same-origin storage.
+  await page.goto("/library");
+  await page.route("**/assets/KnowledgeEditor-*.js", (route) =>
+    route.abort("failed"),
+  );
+  await page.getByRole("link", { name: "Thêm mới", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Đã xảy ra lỗi", exact: true }),
+  ).toBeVisible();
+  await page.unroute("**/assets/KnowledgeEditor-*.js");
+  await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Khôi phục bản nháp", exact: true })
+    .click();
+  await expect(
+    page.getByRole("textbox", { name: "Tiêu đề", exact: true }),
+  ).toHaveValue("日本 中文 English");
+  await expect(
+    page.getByRole("textbox", { name: "Nghĩa", exact: true }),
+  ).toHaveValue("Bản nhập cần được giữ");
+});

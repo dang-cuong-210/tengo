@@ -101,17 +101,19 @@ npm run typecheck
 npm test
 npm run test:db
 npm run build
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:e2e
+npm run test:e2e -- --browser=webkit
+npm run test:built
 ```
 
 `test:db` chạy migration nguyên bản trên PostgreSQL nhúng PGlite sạch; fixture chỉ tạo auth.users, auth.uid và roles của môi trường test. Có hai user IDs để kiểm tra quyền chéo, transactions và constraints. Test này không xác nhận Supabase hosted Auth, email, PostgREST, Data API settings hoặc Docker full stack.
 
-Playwright chạy SDK và UI thật, chặn API bằng fixture ở biên network. Không cần credentials và không gọi production. Các request và dữ liệu test nằm ngoài src. Tests chụp preview tại 320/390/430/768/1024/1440px; screenshot không phải dữ liệu tài khoản thực. Bản app không có demo mode. Browser tests mặc định Chromium; cần kiểm tra bổ sung Safari/iPhone thật trước khi phát hành.
+Playwright chạy SDK và UI thật, chặn API bằng fixture ở biên network. Không cần credentials và không gọi production. Các request và dữ liệu test nằm ngoài src. Tests chụp preview tại 320/375/390/430/768/1024/1440px; screenshot không phải dữ liệu tài khoản thực. Bản app không có demo mode. Browser tests mặc định Chromium; CI chạy toàn bộ thêm bằng WebKit. Cần kiểm tra bổ sung Safari/iPhone thật theo [checklist riêng](docs/iphone-acceptance.md).
 
 Nếu chạy trong sandbox thay đổi cache browser theo process, đặt `PLAYWRIGHT_BROWSERS_PATH` đến thư mục ổn định rồi cài browser và chạy tests với cùng biến đó.
 
-GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, build và toàn bộ E2E Chromium; Search/Tags/Collections và Duplicate/Draft Protection được kiểm tra thêm bằng WebKit. Build tạo artifact Vite; không deploy Production.
+GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, build, toàn bộ E2E Chromium/WebKit và kiểm thử chunk của bản build thật trên cả hai browser. Build tạo artifact Vite; không deploy Production. Xem [đo bundle và hợp đồng nghiệm thu Phase 2.6](docs/performance-acceptance.md).
 
 ## Vercel preview và GitHub
 

@@ -28,7 +28,7 @@ it.skipIf(process.env.TENGO_LIVE_QA !== "1")(
     expect(fixture.accounts).toHaveLength(2);
     expect(
       fixture.accounts.every((a) =>
-        /^tengo-library-[ab]-20261208@example\.invalid$/.test(a.email),
+        /^tengo-library-[ab]-\d{8}@example\.invalid$/.test(a.email),
       ),
     ).toBe(true);
     const url = import.meta.env.VITE_SUPABASE_URL,
@@ -42,11 +42,18 @@ it.skipIf(process.env.TENGO_LIVE_QA !== "1")(
           autoRefreshToken: false,
           detectSessionInUrl: false,
         },
+        global: {
+          fetch: (url, options) =>
+            fetch(url, { ...options, signal: AbortSignal.timeout(20000) }),
+        },
       }),
     );
     const users: string[] = [],
       checks: string[] = [];
-    const pass = (name: string) => checks.push(name);
+    const pass = (name: string) => {
+      checks.push(name);
+      console.info("Development QA:", name);
+    };
     const ok = <R extends { data: unknown; error: unknown }>(
       r: R,
     ): NonNullable<R["data"]> => {
@@ -490,6 +497,29 @@ it.skipIf(process.env.TENGO_LIVE_QA !== "1")(
     expect(last.recent).toHaveLength(6);
     expect(last.collectionCount).toBe(1);
     pass("Home recent items and exact collection counts");
+    const base = await knowledgeService.get(ja, updated.id);
+    const payload = {
+      kind: base.kind,
+      title: base.title,
+      meaning: base.meaning,
+      notes: base.notes,
+      attributes: base.attributes,
+    } as KnowledgeInput;
+    const winner = await knowledgeService.update(
+      ja,
+      base.id,
+      payload,
+      base.updated_at,
+    );
+    await expect(
+      knowledgeService.update(ja, base.id, payload, base.updated_at),
+    ).rejects.toMatchObject({ code: "PGRST116" });
+    expect((await knowledgeService.get(ja, base.id)).updated_at).toBe(
+      winner.updated_at,
+    );
+    pass(
+      "Phase 2.5/2.6: full-precision revision update succeeds; stale editor PATCH is rejected and winner retained",
+    );
     await writeFile(
       reportPath,
       JSON.stringify(

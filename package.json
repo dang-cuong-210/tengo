@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:db": "node supabase/tests/integration.mjs && node supabase/tests/knowledge.mjs",
     "test:e2e": "playwright test",
+    "test:built": "playwright test --config=playwright.built.config.ts",
     "preview": "vite preview --host 127.0.0.1"
   },
   "devDependencies": {

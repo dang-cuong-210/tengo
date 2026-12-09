@@ -100,7 +100,7 @@ test("workspace switching, edits, duplicate prevention, archive/restore and sett
   await page.reload();
   await expect(page.getByLabel("Tên hiển thị")).toHaveValue("Mai Anh");
 });
-for (const width of [320, 390, 430, 768, 1024, 1440])
+for (const width of [320, 375, 390, 430, 768, 1024, 1440])
   test(`responsive navigation and deep-link refresh at ${width}px`, async ({
     page,
   }) => {
