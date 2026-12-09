@@ -1,13 +1,19 @@
 // Keep in sync with migrations. Replace with `supabase gen types typescript`
 // after connecting the intended development project.
-import type { Profile, Settings, Language, Goals } from "../../types/domain";
+import type { Profile, Settings, Language, Goals } from "../../types/domain.ts";
+import type {
+  ReviewCard,
+  ReviewLog,
+  PracticeSession,
+  PracticeAnswer,
+} from "../../types/practice.ts";
 import type {
   KnowledgeItemRow,
   Tag,
   Collection,
   KnowledgeTag,
   CollectionItem,
-} from "../../types/knowledge";
+} from "../../types/knowledge.ts";
 export type Json =
   | string
   | number
@@ -44,6 +50,30 @@ type LibraryTable<
 export interface Database {
   public: {
     Tables: {
+      review_cards: {
+        Row: { [K in keyof ReviewCard]: ReviewCard[K] };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      review_logs: {
+        Row: { [K in keyof ReviewLog]: ReviewLog[K] };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      practice_sessions: {
+        Row: { [K in keyof PracticeSession]: PracticeSession[K] };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      practice_answers: {
+        Row: { [K in keyof PracticeAnswer]: PracticeAnswer[K] };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       profiles: Table<Profile>;
       user_settings: Table<Settings>;
       languages: Table<Language>;
@@ -70,6 +100,18 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      practice_command: {
+        Args: { p_command: string; p_language_id: string; p_payload: Json };
+        Returns: Json;
+      };
+      practice_queue: {
+        Args: { p_language_id: string; p_limit?: number };
+        Returns: Json;
+      };
+      commit_fsrs_review: {
+        Args: { p_user_id: string; p_payload: Json };
+        Returns: Json;
+      };
       find_knowledge_duplicates: {
         Args: {
           p_language_id: string;

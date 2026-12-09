@@ -38,7 +38,7 @@ const create = async (code) =>
   ).rows[0].id;
 try {
   await sql(
-    `create schema auth; create role anon nologin; create role authenticated nologin; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; grant usage on schema auth to authenticated,anon; grant execute on function auth.uid() to authenticated,anon; insert into auth.users values ('${a}'),('${b}');`,
+    `create schema auth; create role anon nologin; create role authenticated nologin; create role service_role nologin; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; grant usage on schema auth to authenticated,anon; grant execute on function auth.uid() to authenticated,anon; insert into auth.users values ('${a}'),('${b}');`,
   );
   for (const file of (await readdir(new URL("../migrations/", import.meta.url)))
     .filter((f) => f.endsWith(".sql"))
@@ -47,7 +47,7 @@ try {
       await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8"),
     );
   await ok(
-    "Foundation regression: four original tables, RLS enabled, no SECURITY DEFINER",
+    "Foundation regression: four original tables, RLS enabled, no unexpected SECURITY DEFINER",
     async () => {
       const tables = (
         await query(
@@ -59,7 +59,7 @@ try {
       assert.equal(
         (
           await query(
-            "select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prosecdef",
+            "select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prosecdef and proname not in ('practice_command','commit_fsrs_review')",
           )
         ).rows[0].n,
         0,
