@@ -143,6 +143,13 @@ export function reviewRepository(
     data: T;
     error: unknown;
   }): NonNullable<T> => {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "PGRST116"
+    )
+      throw { code: "42501" };
     if (error) throw error;
     if (data == null) throw { code: "42501" };
     return data;

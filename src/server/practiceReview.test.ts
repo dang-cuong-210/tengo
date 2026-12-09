@@ -1,5 +1,11 @@
 import { beforeEach, it, expect, vi } from "vitest";
-import { createReviewHandler, type ReviewRepository } from "./practiceReview";
+import {
+  createReviewHandler,
+  reviewRepository,
+  type ReviewRepository,
+} from "./practiceReview";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "../lib/supabase/database.types";
 import { newCard } from "../test-fixtures/practice";
 import type { ReviewLog } from "../types/practice";
 const input = {
@@ -35,6 +41,29 @@ const handler = () =>
     authenticate,
     now: () => new Date("2026-12-01T00:00:00Z"),
   });
+it("PostgREST missing or RLS-hidden rows produce access-denied rather than retryable server failure", async () => {
+  const client = createClient<Database>(
+    "https://practice.example.test",
+    "sb_publishable_local_fixture_only",
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async () =>
+          Response.json(
+            { code: "PGRST116", message: "zero rows" },
+            { status: 406 },
+          ),
+      },
+    },
+  );
+  const repo = reviewRepository(client, client, newCard.user_id);
+  await expect(repo.card(newCard.language_id, newCard.id)).rejects.toEqual({
+    code: "42501",
+  });
+  await expect(repo.retention(newCard.language_id)).rejects.toEqual({
+    code: "42501",
+  });
+});
 it("verifies JWT before any repository access", async () => {
   expect((await handler()(request(input, ""))).status).toBe(401);
   expect(authenticate).not.toHaveBeenCalled();

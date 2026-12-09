@@ -631,6 +631,42 @@ try {
       assert.equal(local.study_date, expected.study_day);
     },
   );
+  await ok(
+    "FSRS accuracy treats Hard as recalled and Again as failed",
+    async () => {
+      await as(a);
+      const c = await ensure(en, await knowledge(en, "Hard recall accuracy")),
+        s = await session(en);
+      await admin();
+      const log = await commit(await payload(c, s.id, 2));
+      assert.equal(log.rating, 2);
+      assert.equal(
+        (
+          await row(
+            "select is_correct from public.practice_answers where id=$1",
+            [log.answer_id],
+          )
+        ).is_correct,
+        true,
+      );
+      assert.equal(
+        (
+          await row(
+            "select accuracy from public.practice_sessions where id=$1",
+            [s.id],
+          )
+        ).accuracy,
+        1,
+      );
+      const againRows = (
+        await q(
+          "select a.is_correct from public.review_logs r join public.practice_answers a on a.id=r.answer_id where r.rating=1",
+        )
+      ).rows;
+      assert.ok(againRows.length > 0);
+      assert.ok(againRows.every((answer) => !answer.is_correct));
+    },
+  );
   if (pool) {
     await ok(
       "real PostgreSQL: concurrent retry returns ONE log and ONE answer",

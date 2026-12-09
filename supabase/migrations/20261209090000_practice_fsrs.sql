@@ -217,7 +217,7 @@ begin
  state=(next->>'state')::smallint,schedule_status=next->>'schedule_status',learning_step=(next->>'learning_step')::int,
  scheduled_days=(next->>'scheduled_days')::float8,revision=revision+1,updated_at=n where id=c.id;
  insert into public.practice_answers(user_id,language_id,session_id,knowledge_item_id,card_id,request_id,mode,is_correct,response_ms,answered_at)
- values(p_user_id,lang,s.id,k.id,c.id,(req->>'request_id')::uuid,'fsrs',(req->>'rating')::int>=3,(req->>'response_ms')::int,t) returning * into a;
+ values(p_user_id,lang,s.id,k.id,c.id,(req->>'request_id')::uuid,'fsrs',(req->>'rating')::int>=2,(req->>'response_ms')::int,t) returning * into a;
  insert into public.review_logs(user_id,language_id,card_id,answer_id,session_id,request_id,rating,response_ms,expected_revision,reviewed_at,study_date,timezone,was_new,desired_retention,algorithm_version,scheduler_config,before_state,after_state)
  values(p_user_id,lang,c.id,a.id,s.id,a.request_id,(req->>'rating')::smallint,a.response_ms,(req->>'expected_revision')::int,t,
  (n at time zone tz)::date,tz,c.state=0,g.desired_retention,p_payload->>'algorithm_version',p_payload->'scheduler_config',to_jsonb(c),
