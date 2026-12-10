@@ -33,7 +33,6 @@ export function Wordmark() {
 export function WorkspaceSelector() {
   const id = useId();
   const navigate = useNavigate();
-  const navigate = useNavigate();
   const { data } = useWorkspace();
   const action = useWorkspaceAction((id: string) =>
     workspaceService.settings({ active_language_id: id || null }),
@@ -65,7 +64,6 @@ export function WorkspaceSelector() {
           ))}
         <option value="__add_language">＋ Thêm ngôn ngữ</option>
         <option value="__manage_languages">⚙ Quản lý ngôn ngữ</option>
-        <option value="__manage__">＋ Thêm / quản lý ngôn ngữ</option>
       </select>
       {action.error && <ErrorNotice error={action.error} />}
     </div>
