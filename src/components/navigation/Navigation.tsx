@@ -1,4 +1,4 @@
-import { NavLink, Link } from "react-router-dom";
+import { NavLink, Link, useNavigate } from "react-router-dom";
 import { useId } from "react";
 import {
   House,
@@ -32,6 +32,7 @@ export function Wordmark() {
 }
 export function WorkspaceSelector() {
   const id = useId();
+  const navigate = useNavigate();
   const { data } = useWorkspace();
   const action = useWorkspaceAction((id: string) =>
     workspaceService.settings({ active_language_id: id || null }),
@@ -45,7 +46,11 @@ export function WorkspaceSelector() {
         id={id}
         value={data?.settings.active_language_id ?? ""}
         disabled={action.isPending}
-        onChange={(e) => action.mutate(e.target.value)}
+        onChange={(e) => {
+          if (e.target.value === "__manage_languages") navigate("/settings/languages");
+          else if (e.target.value === "__add_language") navigate("/settings/languages?add=1");
+          else action.mutate(e.target.value);
+        }}
       >
         <option value="" disabled>
           Chọn ngôn ngữ
@@ -57,6 +62,8 @@ export function WorkspaceSelector() {
               {l.native_name} · {l.name}
             </option>
           ))}
+        <option value="__add_language">＋ Thêm ngôn ngữ</option>
+        <option value="__manage_languages">⚙ Quản lý ngôn ngữ</option>
       </select>
       {action.error && <ErrorNotice error={action.error} />}
     </div>
