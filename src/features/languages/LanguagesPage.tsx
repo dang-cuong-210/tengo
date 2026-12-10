@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowUp,
   ArrowDown,
@@ -15,7 +15,8 @@ import { useQueryClient } from "@tanstack/react-query";
 export function LanguagesPage() {
   const { data } = useWorkspace();
   const cache = useQueryClient();
-  const [editor, setEditor] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const [editor, setEditor] = useState<string | null>(() => params.get("add") === "1" ? "new" : null);
   const archive = useWorkspaceAction(
     ({ id, value }: { id: string; value: boolean }) =>
       workspaceService.archive(id, value),
