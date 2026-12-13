@@ -1,3 +1,4 @@
+import { levelLabel } from "./levels";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -71,7 +72,7 @@ export function ItemRelationships({
     pending?.type === type && pending.id === id ? pending.checked : current;
   return (
     <details className="card library-filter-panel">
-      <summary>Gắn tags & bộ sưu tập</summary>
+      <summary>Gắn chủ đề, cấp độ & tags</summary>
       {metadata.isPending ? (
         <LibraryLoading />
       ) : metadata.isError ? (
@@ -92,11 +93,11 @@ export function ItemRelationships({
             />
           </label>
           <fieldset>
-            <legend>Tags · có thể chọn nhiều</legend>
+            <legend>Tags & cấp độ · có thể chọn nhiều</legend>
             <div className="metadata-options">
               {metadata.data.tags
                 .filter((tag) =>
-                  tag.name
+                  (levelLabel(tag.name) ?? tag.name)
                     .normalize("NFKC")
                     .toLocaleLowerCase()
                     .includes(search.normalize("NFKC").toLocaleLowerCase()),
@@ -123,14 +124,20 @@ export function ItemRelationships({
                       className="tag-dot"
                       style={{ backgroundColor: tag.color ?? "var(--primary)" }}
                     />
-                    {tag.name}
+                    {levelLabel(tag.name) && (
+                      <small aria-hidden="true">Cấp độ</small>
+                    )}
+                    {levelLabel(tag.name) ?? tag.name}
                   </label>
                 ))}
             </div>
-            <Link to="/library/tags">Quản lý tags</Link>
+            <div className="metadata-actions">
+              <Link to="/library/levels">Quản lý cấp độ</Link>
+              <Link to="/library/tags">Quản lý tags</Link>
+            </div>
           </fieldset>
           <fieldset>
-            <legend>Bộ sưu tập · có thể chọn nhiều</legend>
+            <legend>Chủ đề · Bộ sưu tập · có thể chọn nhiều</legend>
             <div className="metadata-options">
               {metadata.data.collections.map((collection) => (
                 <label key={collection.id}>
@@ -154,7 +161,7 @@ export function ItemRelationships({
                 </label>
               ))}
             </div>
-            <Link to="/library/collections">Quản lý bộ sưu tập</Link>
+            <Link to="/library/topics">Quản lý chủ đề</Link>
           </fieldset>
           {pending !== null && <p role="status">Đang cập nhật liên kết…</p>}
           {mutation.isError && (

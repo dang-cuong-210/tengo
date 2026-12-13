@@ -1,3 +1,4 @@
+import { levelLabel } from "./levels";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, FolderOpen, ArrowUpRight } from "lucide-react";
@@ -79,6 +80,8 @@ function LibraryHome({
       <LibraryError error={home.error} retry={() => void home.refetch()} />
     );
   const data = home.data;
+  const levels =
+    metadata.data?.tags.filter((tag) => levelLabel(tag.name)) ?? [];
   return (
     <>
       <section aria-labelledby="categories-heading">
@@ -120,17 +123,29 @@ function LibraryHome({
       <section aria-labelledby="topics-heading">
         <div className="library-section-heading">
           <h2 id="topics-heading">Chủ đề</h2>
-          <Link to="/library/collections">Quản lý chủ đề</Link>
+          <Link to="/library/topics">Quản lý chủ đề</Link>
         </div>
-        {metadata.isPending ? <LibraryLoading /> : metadata.isError ? (
-          <LibraryError error={metadata.error} retry={() => void metadata.refetch()} />
+        {metadata.isPending ? (
+          <LibraryLoading />
+        ) : metadata.isError ? (
+          <LibraryError
+            error={metadata.error}
+            retry={() => void metadata.refetch()}
+          />
         ) : (
-          <div className="library-category-grid">
+          <div className="topic-grid">
+            {!metadata.data.collections.length && (
+              <p>Chưa có chủ đề. Tạo chủ đề để nhóm kiến thức.</p>
+            )}
             {metadata.data.collections.map((topic) => (
-              <Link key={topic.id} className="library-category" to={`/library/collections/${topic.id}`}>
+              <Link
+                key={topic.id}
+                className="card topic-tile"
+                to={`/library?collection=${topic.id}`}
+              >
                 <FolderOpen size={22} aria-hidden="true" />
                 <h3>{topic.name}</h3>
-                <p>{topic.description}</p>
+                {topic.description && <p>{topic.description}</p>}
               </Link>
             ))}
           </div>
@@ -139,12 +154,24 @@ function LibraryHome({
       <section aria-labelledby="levels-heading">
         <div className="library-section-heading">
           <h2 id="levels-heading">Cấp độ</h2>
-          <Link to="/library/tags">Quản lý tags</Link>
+          <Link to="/library/levels">Quản lý cấp độ</Link>
         </div>
-        <p>Dùng tag N1–N5, HSK1–HSK9, A1–C2 hoặc tag bắt đầu bằng Level: để tạo cấp độ riêng.</p>
+        {metadata.isSuccess && !levels.length && (
+          <p>Chưa có cấp độ. Thêm N5, HSK 3, B2 hoặc cấp độ riêng.</p>
+        )}
         <div className="metadata-actions">
-          {metadata.data?.tags.filter((tag) => /^(N[1-5]|HSK\s*[1-9]|[ABC][12]|Level:.+)$/i.test(tag.name.trim())).map((tag) => (
-            <Link className="button" key={tag.id} to={`/library?tag=${encodeURIComponent(tag.id)}`}>{tag.name.replace(/^Level:\s*/i, "")}</Link>
+          {levels.map((tag) => (
+            <Link
+              className="button level-chip"
+              key={tag.id}
+              to={`/library?tag=${encodeURIComponent(tag.id)}`}
+            >
+              <span
+                className="tag-dot"
+                style={{ backgroundColor: tag.color ?? "var(--primary)" }}
+              />
+              {levelLabel(tag.name)}
+            </Link>
           ))}
         </div>
       </section>

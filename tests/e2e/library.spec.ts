@@ -381,7 +381,9 @@ for (const width of [320, 390, 430, 768, 1440])
     if (width < 720)
       expect(
         await page
-          .locator(".library-category-grid")
+          .locator(
+            'section[aria-labelledby="categories-heading"] .library-category-grid',
+          )
           .evaluate(
             (el) => getComputedStyle(el).gridTemplateColumns.split(" ").length,
           ),

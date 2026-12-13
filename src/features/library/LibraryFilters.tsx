@@ -1,3 +1,4 @@
+import { levelLabel } from "./levels";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -177,7 +178,7 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
           ) : (
             <>
               <label>
-                Bộ sưu tập
+                Chủ đề · Bộ sưu tập
                 <select
                   value={filters.collectionId ?? ""}
                   onChange={(e) => update("collection", e.target.value)}
@@ -191,7 +192,7 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
                 </select>
               </label>
               <fieldset>
-                <legend>Tags · khớp tất cả (tối đa 10)</legend>
+                <legend>Tags & cấp độ · khớp tất cả (tối đa 10)</legend>
                 <div className="metadata-options">
                   {metadata.data.tags.length ? (
                     metadata.data.tags.map((tag) => (
@@ -224,7 +225,10 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
                             backgroundColor: tag.color ?? "var(--primary)",
                           }}
                         />
-                        {tag.name}
+                        {levelLabel(tag.name) && (
+                          <small aria-hidden="true">Cấp độ</small>
+                        )}
+                        {levelLabel(tag.name) ?? tag.name}
                       </label>
                     ))
                   ) : (

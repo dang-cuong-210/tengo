@@ -1,3 +1,4 @@
+import { levelName, levelLabel } from "./levels";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -24,18 +25,30 @@ export function metadataError(error: unknown) {
 export default function MetadataManager({
   type = "tags",
 }: {
-  type?: "tags" | "collections";
+  type?: "tags" | "collections" | "topics" | "levels";
 }) {
   const query = useLibraryMetadata(),
     scope = useLibraryContext(),
     cache = useQueryClient();
-  const tags = type === "tags",
-    label = tags ? "tag" : "bộ sưu tập";
+  const levels = type === "levels",
+    topics = type === "topics",
+    tags = type === "tags" || levels;
+  const label = levels
+    ? "cấp độ"
+    : topics
+      ? "chủ đề"
+      : tags
+        ? "tag"
+        : "bộ sưu tập";
+  const display = (value: string) =>
+    levels ? (levelLabel(value) ?? value) : value;
+
   const [editing, setEditing] = useState<string | null>(null),
     [name, setName] = useState(""),
     [color, setColor] = useState("#B83B36"),
     [description, setDescription] = useState(""),
     [validation, setValidation] = useState("");
+  const storedName = levels ? levelName(name) : name;
   const dialog = useRef<HTMLDialogElement>(null),
     [deleting, setDeleting] = useState<{ id: string; name: string } | null>(
       null,
@@ -54,7 +67,7 @@ export default function MetadataManager({
   const save = useMutation({
     mutationFn: async () => {
       if (tags) {
-        const input = tagInputSchema.parse({ name, color });
+        const input = tagInputSchema.parse({ name: storedName, color });
         return editing
           ? tagService.update(scope.workspaceId, editing, input)
           : tagService.create(scope.workspaceId, input);
@@ -89,14 +102,26 @@ export default function MetadataManager({
     },
   });
   const busy = save.isPending || remove.isPending;
-  const rows = tags ? query.data?.tags : query.data?.collections;
+  const rows = levels
+    ? query.data?.tags.filter((row) => levelLabel(row.name))
+    : tags
+      ? query.data?.tags
+      : query.data?.collections;
   return (
     <>
       <LibraryBack />
       <header className="library-heading">
         <div>
           <p className="library-eyebrow">SẮP XẾP ĐIỀU ĐÃ HỌC</p>
-          <h1>{tags ? "Tags" : "Bộ sưu tập"}</h1>
+          <h1>
+            {levels
+              ? "Cấp độ"
+              : topics
+                ? "Chủ đề"
+                : tags
+                  ? "Tags"
+                  : "Bộ sưu tập"}
+          </h1>
           <p>Chỉ dành cho không gian {scope.language.name} hiện tại.</p>
         </div>
       </header>
@@ -105,14 +130,29 @@ export default function MetadataManager({
         aria-label={editing ? `Chỉnh sửa ${label}` : `Tạo ${label}`}
         onSubmit={(event) => {
           event.preventDefault();
+          if (
+            levels &&
+            query.data?.tags.some(
+              (row) =>
+                row.id !== editing &&
+                levelLabel(row.name)?.toLowerCase() ===
+                  levelLabel(storedName)?.toLowerCase() &&
+                storedName,
+            )
+          ) {
+            setValidation("Cấp độ này đã tồn tại trong không gian hiện tại.");
+            return;
+          }
           const parsed = tags
-            ? tagInputSchema.safeParse({ name, color })
+            ? tagInputSchema.safeParse({ name: storedName, color })
             : collectionInputSchema.safeParse({ name, description });
           if (!parsed.success) {
             setValidation(
-              tags
-                ? "Nhập tên tag từ 1 đến 80 ký tự và màu hợp lệ."
-                : "Nhập tên từ 1 đến 120 ký tự; mô tả tối đa 2.000 ký tự.",
+              levels
+                ? "Nhập cấp độ hợp lệ, tối đa 73 ký tự cho tên tùy chỉnh."
+                : tags
+                  ? "Nhập tên tag từ 1 đến 80 ký tự và màu hợp lệ."
+                  : "Nhập tên từ 1 đến 120 ký tự; mô tả tối đa 2.000 ký tự.",
             );
             return;
           }
@@ -120,6 +160,13 @@ export default function MetadataManager({
           if (!busy) save.mutate();
         }}
       >
+        {levels && (
+          <p>
+            Nhập N5, HSK 3, B2 hoặc tên riêng như Sơ cấp. Cấp độ được lưu dưới
+            dạng tag.
+          </p>
+        )}
+        {topics && <p>Chủ đề dùng chung danh sách với bộ sưu tập.</p>}
         <h2>{editing ? "Chỉnh sửa" : "Tạo mới"}</h2>
         <label>
           Tên {label}
@@ -134,7 +181,7 @@ export default function MetadataManager({
             }}
           />
         </label>
-        {tags && name.trim() && (
+        {tags && !levels && name.trim() && (
           <div className="metadata-suggestions" aria-label="Tags đã tồn tại">
             <p>Tags đã có phù hợp với tên bạn nhập:</p>
             <ul>
@@ -153,7 +200,7 @@ export default function MetadataManager({
                       className="tag-dot"
                       style={{ backgroundColor: row.color ?? "var(--primary)" }}
                     />
-                    {row.name}
+                    {display(row.name)}
                   </li>
                 ))}
             </ul>
@@ -161,7 +208,7 @@ export default function MetadataManager({
         )}
         {tags ? (
           <label>
-            Màu tag
+            Màu {label}
             <input
               type="color"
               value={color}
@@ -186,14 +233,15 @@ export default function MetadataManager({
           </p>
         )}
         <div className="metadata-actions">
-          <button className="primary" disabled={busy}>
+          <button
+            className="primary"
+            disabled={busy || (levels && !query.isSuccess)}
+          >
             {save.isPending
               ? "Đang lưu…"
               : editing
                 ? "Lưu thay đổi"
-                : tags
-                  ? "Tạo tag"
-                  : "Tạo bộ sưu tập"}
+                : `Tạo ${label}`}
           </button>
           {editing && (
             <button
@@ -230,11 +278,11 @@ export default function MetadataManager({
                               : undefined,
                         }}
                       />
-                      {row.name}
+                      {display(row.name)}
                     </strong>
                   ) : (
                     <Link to={`/library/collections/${row.id}`}>
-                      <strong>{row.name}</strong> ↗
+                      <strong>{display(row.name)}</strong> ↗
                     </Link>
                   )}
                   {"description" in row && row.description && (
@@ -242,12 +290,19 @@ export default function MetadataManager({
                   )}
                 </div>
                 <div className="metadata-actions">
+                  {(levels || topics) && (
+                    <Link
+                      to={`/library?${levels ? "tag" : "collection"}=${row.id}`}
+                    >
+                      Lọc kiến thức
+                    </Link>
+                  )}
                   <button
                     disabled={busy}
-                    aria-label={`Chỉnh sửa ${row.name}`}
+                    aria-label={`Chỉnh sửa ${display(row.name)}`}
                     onClick={() => {
                       setEditing(row.id);
-                      setName(row.name);
+                      setName(display(row.name));
                       if ("color" in row) setColor(row.color ?? "#B83B36");
                       if ("description" in row) setDescription(row.description);
                       setValidation("");
@@ -259,7 +314,7 @@ export default function MetadataManager({
                   </button>
                   <button
                     disabled={busy}
-                    aria-label={`Xóa ${row.name}`}
+                    aria-label={`Xóa ${display(row.name)}`}
                     onClick={() => {
                       setDeleting(row);
                       remove.reset();
@@ -273,7 +328,7 @@ export default function MetadataManager({
             ))
           ) : (
             <li className="card">
-              <h2>{tags ? "Chưa có tag" : "Chưa có bộ sưu tập"}</h2>
+              <h2>Chưa có {label}</h2>
               <p>Tạo mới bằng biểu mẫu phía trên.</p>
             </li>
           )}
@@ -288,7 +343,7 @@ export default function MetadataManager({
         }}
       >
         <h2 id="metadata-delete-heading">Xóa {label} này?</h2>
-        <p>{deleting?.name}</p>
+        <p>{deleting && display(deleting.name)}</p>
         <p>Các liên kết sẽ được gỡ. Kiến thức gốc vẫn được giữ nguyên.</p>
         {remove.isError && (
           <p className="error" role="alert">

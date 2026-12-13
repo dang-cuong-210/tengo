@@ -1,5 +1,6 @@
 import { ItemRelationships } from "./ItemRelationships";
 import { useQuery } from "@tanstack/react-query";
+import { levelLabel } from "./levels";
 import { Link, useParams, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import type { KnowledgeItem } from "../../types/knowledge";
@@ -101,7 +102,7 @@ export default function KnowledgeDetail() {
           <Attributes item={item} languageCode={language.language_code} />
           <DetailSection title="Ghi chú">{item.notes}</DetailSection>
           <section className="detail-section">
-            <h2>Tags</h2>
+            <h2>Tags & cấp độ</h2>
             {tags.length ? (
               <ul className="library-tags">
                 {tags.map((tag) => (
@@ -110,7 +111,13 @@ export default function KnowledgeDetail() {
                       className="tag-dot"
                       style={{ backgroundColor: tag.color ?? "var(--primary)" }}
                     />
-                    {tag.name}
+                    {levelLabel(tag.name) ? (
+                      <Link to={`/library?tag=${tag.id}`}>
+                        {levelLabel(tag.name)}
+                      </Link>
+                    ) : (
+                      tag.name
+                    )}
                   </li>
                 ))}
               </ul>
@@ -119,7 +126,7 @@ export default function KnowledgeDetail() {
             )}
           </section>
           <section className="detail-section">
-            <h2>Bộ sưu tập liên quan</h2>
+            <h2>Chủ đề · Bộ sưu tập liên quan</h2>
             {collections.length ? (
               <ul className="detail-collections">
                 {collections.map((collection) => (

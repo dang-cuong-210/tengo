@@ -39,7 +39,7 @@ test("combined filters, URL refresh, detail return and browser Back", async ({
     .getByRole("combobox", { name: "Danh mục", exact: true })
     .selectOption("vocabulary");
   await page
-    .getByRole("combobox", { name: "Bộ sưu tập", exact: true })
+    .getByRole("combobox", { name: "Chủ đề · Bộ sưu tập", exact: true })
     .selectOption(state.collection.id);
   await page.getByRole("checkbox", { name: "N5", exact: true }).check();
   await page.getByRole("checkbox", { name: "漢字", exact: true }).check();
@@ -145,7 +145,7 @@ test("many tags and collections can be attached and detached without duplicating
 }) => {
   const state = await organizationFixture(page);
   await page.goto(`/library/items/${state.first.id}`);
-  await page.getByText("Gắn tags & bộ sưu tập", { exact: true }).click();
+  await page.getByText("Gắn chủ đề, cấp độ & tags", { exact: true }).click();
   await page.getByLabel("Tìm tag đã có").fill("Ｎ５");
   await expect(
     page.getByRole("checkbox", { name: "N5", exact: true }),
@@ -169,7 +169,7 @@ test("failed relationship writes restore the checkbox and original data", async 
 }) => {
   const state = await organizationFixture(page);
   await page.goto(`/library/items/${state.first.id}`);
-  await page.getByText("Gắn tags & bộ sưu tập", { exact: true }).click();
+  await page.getByText("Gắn chủ đề, cấp độ & tags", { exact: true }).click();
   state.failWrites("42501");
   await page.getByRole("checkbox", { name: "N5", exact: true }).click();
   await expect(page.getByRole("alert")).toBeVisible();

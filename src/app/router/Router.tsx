@@ -176,7 +176,15 @@ export function Router() {
                 <Route path="items/:id/edit" element={<KnowledgeEditor />} />
                 <Route path="category/:kind" element={<CategoryView />} />
                 <Route path="items/:id" element={<KnowledgeDetail />} />
-                <Route path="tags" element={<TagManager />} />
+                <Route path="tags" element={<TagManager key="tags" />} />
+                <Route
+                  path="levels"
+                  element={<TagManager key="levels" type="levels" />}
+                />
+                <Route
+                  path="topics"
+                  element={<TagManager key="topics" type="topics" />}
+                />
                 <Route path="collections" element={<CollectionsView />} />
                 <Route path="collections/:id" element={<CollectionView />} />
               </Route>
