@@ -47,8 +47,10 @@ export function WorkspaceSelector() {
         value={data?.settings.active_language_id ?? ""}
         disabled={action.isPending}
         onChange={(e) => {
-          if (e.target.value === "__manage_languages") navigate("/settings/languages");
-          else if (e.target.value === "__add_language") navigate("/settings/languages?add=1");
+          if (e.target.value === "__manage_languages")
+            navigate("/settings/languages");
+          else if (e.target.value === "__add_language")
+            navigate("/settings/languages?add=1");
           else action.mutate(e.target.value);
         }}
       >

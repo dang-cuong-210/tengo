@@ -1,5 +1,5 @@
-import type { Json } from "../lib/supabase/database.types";
-import type { ValidKnowledgeInput } from "../lib/validation/knowledge";
+import type { Json } from "../lib/supabase/database.types.ts";
+import type { ValidKnowledgeInput } from "../lib/validation/knowledge.ts";
 export type KnowledgeKind = ValidKnowledgeInput["kind"];
 export interface LibraryRecord {
   id: string;

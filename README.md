@@ -117,6 +117,8 @@ GitHub Actions chạy lint, typecheck, unit/component, PostgreSQL integration, b
 
 ## Vercel preview và GitHub
 
+Phase 3.1 bổ sung [FSRS Foundation](docs/fsrs-foundation.md): ts-fsrs 6.0.1 / FSRS-7, bốn bảng và Edge Function tính lịch server, chưa có Practice UI. Migration và function chỉ được triển khai Development sau khi người dùng duyệt SQL; không chạy migration hosted từ CI. CI bổ sung PostgreSQL 17 nhiều connection cho race/idempotency và Deno 2 check/runtime tests.
+
 1. Tạo/chọn GitHub repository của bạn, thêm remote và push branch `feat/tengo-foundation`. Không force push/merge main.
 2. Import repository vào Vercel, framework Vite, build `npm run build`, output `dist`.
 3. Thêm hai biến VITE ở scope **Preview**, dùng Supabase development; cập nhật redirect allow list theo URL thực tế.

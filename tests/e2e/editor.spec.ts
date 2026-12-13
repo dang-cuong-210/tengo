@@ -190,6 +190,18 @@ test("Vietnamese validation prevents writes and handles blank examples and inval
   );
   await expect(page.getByRole("alert")).toBeFocused();
   await common(page);
+  // Duplicate lookup is a read-only POST RPC. Force it to run so this test
+  // proves validation blocks writes even when background lookup has completed.
+  await expect
+    .poll(
+      () =>
+        state.requests.filter(
+          (r) =>
+            r.method === "POST" &&
+            r.url.pathname.endsWith("/rpc/find_knowledge_duplicates"),
+        ).length,
+    )
+    .toBeGreaterThan(0);
   await page.getByRole("button", { name: "Thêm ví dụ" }).click();
   await editorControl(page, "Bản dịch 1", { exact: true }).fill("Chỉ bản dịch");
   await page.getByRole("button", { name: "Lưu kiến thức" }).click();
@@ -201,7 +213,17 @@ test("Vietnamese validation prevents writes and handles blank examples and inval
   await editorControl(page, "Số nét", { exact: true }).fill("65");
   await page.getByRole("button", { name: "Lưu kiến thức" }).click();
   await expect(page.getByRole("alert")).toContainText("Số nét:");
-  expect(state.requests.filter((r) => r.method === "POST")).toHaveLength(0);
+  expect(
+    state.requests.filter(
+      (r) =>
+        !["GET", "HEAD", "OPTIONS"].includes(r.method) &&
+        !(
+          r.method === "POST" &&
+          r.url.pathname.endsWith("/rpc/find_knowledge_duplicates")
+        ),
+    ),
+  ).toHaveLength(0);
+  expect(state.rows).toHaveLength(0);
 });
 test("canonical duplicate check and race-time unique error are clear and never overwrite", async ({
   page,
@@ -306,6 +328,8 @@ test("cross-workspace edit is hidden, create stays in selected workspace, and ca
   await expect(page.getByText(sample.meaning, { exact: true })).toBeVisible();
   expect(state.rows[0].meaning).toBe(sample.meaning);
   await page.locator(".sidebar select").selectOption(enId);
+  await expect.poll(() => state.settings.active_language_id).toBe(enId);
+  await expect(page.locator(".sidebar select")).toHaveValue(enId);
   await page.goto(`/library/items/${id}/edit`);
   await expect(
     page.getByRole("heading", { name: "Không tìm thấy kiến thức" }),
