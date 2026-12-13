@@ -11,7 +11,7 @@ import {
   LibraryError,
   LibraryEmpty,
 } from "./LibraryUI";
-import { LibraryFilters } from "./LibraryFilters";
+import { LibraryFilters, useLibraryMetadata } from "./LibraryFilters";
 import { readFilters } from "./filters";
 export default function Library() {
   const scope = useLibraryContext(),
@@ -72,6 +72,7 @@ function LibraryHome({
     queryFn: () => libraryService.home(workspaceId),
     staleTime: 15000,
   });
+  const metadata = useLibraryMetadata();
   if (home.isPending) return <LibraryLoading />;
   if (home.isError)
     return (
@@ -114,6 +115,37 @@ function LibraryHome({
               </Link>
             );
           })}
+        </div>
+      </section>
+      <section aria-labelledby="topics-heading">
+        <div className="library-section-heading">
+          <h2 id="topics-heading">Chủ đề</h2>
+          <Link to="/library/collections">Quản lý chủ đề</Link>
+        </div>
+        {metadata.isPending ? <LibraryLoading /> : metadata.isError ? (
+          <LibraryError error={metadata.error} retry={() => void metadata.refetch()} />
+        ) : (
+          <div className="library-category-grid">
+            {metadata.data.collections.map((topic) => (
+              <Link key={topic.id} className="library-category" to={`/library/collections/${topic.id}`}>
+                <FolderOpen size={22} aria-hidden="true" />
+                <h3>{topic.name}</h3>
+                <p>{topic.description}</p>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+      <section aria-labelledby="levels-heading">
+        <div className="library-section-heading">
+          <h2 id="levels-heading">Cấp độ</h2>
+          <Link to="/library/tags">Quản lý tags</Link>
+        </div>
+        <p>Dùng tag N1–N5, HSK1–HSK9, A1–C2 hoặc tag bắt đầu bằng Level: để tạo cấp độ riêng.</p>
+        <div className="metadata-actions">
+          {metadata.data?.tags.filter((tag) => /^(N[1-5]|HSK\s*[1-9]|[ABC][12]|Level:.+)$/i.test(tag.name.trim())).map((tag) => (
+            <Link className="button" key={tag.id} to={`/library?tag=${encodeURIComponent(tag.id)}`}>{tag.name.replace(/^Level:\s*/i, "")}</Link>
+          ))}
         </div>
       </section>
       <Link className="library-collection-entry card" to="/library/collections">
