@@ -328,6 +328,8 @@ test("cross-workspace edit is hidden, create stays in selected workspace, and ca
   await expect(page.getByText(sample.meaning, { exact: true })).toBeVisible();
   expect(state.rows[0].meaning).toBe(sample.meaning);
   await page.locator(".sidebar select").selectOption(enId);
+  await expect.poll(() => state.settings.active_language_id).toBe(enId);
+  await expect(page.locator(".sidebar select")).toHaveValue(enId);
   await page.goto(`/library/items/${id}/edit`);
   await expect(
     page.getByRole("heading", { name: "Không tìm thấy kiến thức" }),
