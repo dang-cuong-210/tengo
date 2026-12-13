@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "Tengo — Beyond words.",
+  "short_name": "Tengo",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F5EFE3",
+  "theme_color": "#F5EFE3",
+  "lang": "vi"
+}

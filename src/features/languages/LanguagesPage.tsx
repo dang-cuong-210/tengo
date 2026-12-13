@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowUp,
   ArrowDown,
@@ -15,7 +15,23 @@ import { useQueryClient } from "@tanstack/react-query";
 export function LanguagesPage() {
   const { data } = useWorkspace();
   const cache = useQueryClient();
+  const [params, setParams] = useSearchParams();
   const [editor, setEditor] = useState<string | null>(null);
+  const adding = params.get("add") === "1";
+  function changeEditor(next: string | null) {
+    setEditor(next === "new" ? null : next);
+    if (next === "new" || params.has("add")) {
+      setParams(
+        (previous) => {
+          const updated = new URLSearchParams(previous);
+          if (next === "new") updated.set("add", "1");
+          else updated.delete("add");
+          return updated;
+        },
+        { replace: true },
+      );
+    }
+  }
   const archive = useWorkspaceAction(
     ({ id, value }: { id: string; value: boolean }) =>
       workspaceService.archive(id, value),
@@ -40,22 +56,22 @@ export function LanguagesPage() {
       </header>
       <button
         className="primary"
-        onClick={() => setEditor(editor === "new" ? null : "new")}
+        onClick={() => changeEditor(adding ? null : "new")}
       >
         <Plus size={18} />
         Thêm ngôn ngữ
       </button>
-      {editor === "new" && (
+      {adding && (
         <section className="card editor">
           <h2>Workspace mới</h2>
           <LanguageForm
             onSave={async (l, g) => {
               await workspaceService.add(l, g);
-              setEditor(null);
+              changeEditor(null);
               await dataRefresh();
             }}
           />
-          <button className="text-button" onClick={() => setEditor(null)}>
+          <button className="text-button" onClick={() => changeEditor(null)}>
             Hủy
           </button>
         </section>
@@ -81,7 +97,7 @@ export function LanguagesPage() {
                 </p>
               </div>
             </div>
-            {editor === l.id ? (
+            {!adding && editor === l.id ? (
               <>
                 <LanguageForm
                   language={{
@@ -91,17 +107,20 @@ export function LanguagesPage() {
                   goals={data.goals.find((g) => g.language_id === l.id)}
                   onSave={async (language, goals) => {
                     await workspaceService.edit(l.id, language, goals);
-                    setEditor(null);
+                    changeEditor(null);
                     await dataRefresh();
                   }}
                 />
-                <button className="text-button" onClick={() => setEditor(null)}>
+                <button
+                  className="text-button"
+                  onClick={() => changeEditor(null)}
+                >
                   Hủy
                 </button>
               </>
             ) : (
               <div className="language-actions">
-                <button onClick={() => setEditor(l.id)}>Chỉnh sửa</button>
+                <button onClick={() => changeEditor(l.id)}>Chỉnh sửa</button>
                 <button
                   disabled={archive.isPending}
                   onClick={() =>
