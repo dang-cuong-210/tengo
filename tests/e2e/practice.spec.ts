@@ -1,0 +1,184 @@
+import { test, expect, type Page } from "@playwright/test";
+import { organizationFixture } from "./organizationFixture";
+import { jaId, enId } from "./fixture";
+async function setup(page: Page, scheduled = false) {
+  const { tables, first } = await organizationFixture(page);
+  tables.knowledge_items.push({
+    ...first,
+    id: crypto.randomUUID(),
+    title: "花",
+    meaning: "hoa",
+  });
+  const due = {
+    ...first,
+    id: crypto.randomUUID(),
+    knowledge_item_id: first.id,
+    direction: "forward",
+    due_at: "2026-12-10T00:00:00Z",
+    state: 2,
+    revision: 7,
+    suspended: false,
+    content_revision: first.updated_at,
+  };
+  tables.review_cards = scheduled ? [due] : [];
+  const commands: string[] = [];
+  const reviews: Record<string, unknown>[] = [];
+  const manual: Record<string, unknown>[] = [];
+  const base = "http://127.0.0.1:54321";
+  await page.route(base + "/rest/v1/rpc/practice_queue", (r) =>
+    r.fulfill({
+      json: {
+        server_now: "2026-12-14T00:00:00Z",
+        review_remaining: 17,
+        new_remaining: 4,
+        needs_refresh: [],
+        cards: tables.review_cards,
+      },
+    }),
+  );
+  await page.route(base + "/rest/v1/rpc/practice_command", (r) => {
+    const {
+      p_command: cmd,
+      p_payload: p,
+      p_language_id: lang,
+    } = r.request().postDataJSON();
+    expect(lang).toBe(jaId);
+    commands.push(cmd);
+    if (cmd === "manual_answer") manual.push(p);
+    const item = tables.knowledge_items.find(
+      (i) => i.id === p.knowledge_item_id,
+    );
+    return r.fulfill({
+      json:
+        cmd === "ensure_card"
+          ? {
+              id: crypto.randomUUID(),
+              revision: 0,
+              state: 0,
+              content_revision: item?.updated_at,
+            }
+          : cmd === "finish"
+            ? {
+                answer_count: 1,
+                correct_count: 1,
+                accuracy: 1,
+                total_response_ms: 2750,
+              }
+            : { id: p.session_id },
+    });
+  });
+  await page.route(base + "/functions/v1/practice-review", (r) => {
+    reviews.push(r.request().postDataJSON());
+    return !scheduled && reviews.length === 1
+      ? r.fulfill({ status: 503, json: { error: "test" } })
+      : r.fulfill({ json: { id: crypto.randomUUID() } });
+  });
+  await page.goto("/practice");
+  await expect(page.getByText("3 / 20", { exact: true })).toBeVisible();
+  return { commands, reviews, manual, first };
+}
+const fits = async (page: Page) =>
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+for (const width of [320, 1440])
+  test(
+    "FSRS filtered session with idempotent retry " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const state = await setup(page);
+      await page
+        .getByRole("combobox", { name: "Danh mục", exact: true })
+        .selectOption("vocabulary");
+      await page
+        .getByRole("combobox", { name: "Chủ đề", exact: true })
+        .selectOption({ label: "Nhật ngữ" });
+      await page
+        .getByRole("combobox", { name: "Cấp độ", exact: true })
+        .selectOption({ label: "N5" });
+      const start = page.getByRole("button", { name: "Bắt đầu · 1 câu" });
+      await expect(start).toBeEnabled();
+      await fits(page);
+      await page.screenshot({
+        path: test.info().outputPath("dashboard.png"),
+        fullPage: true,
+      });
+      expect(state.commands).toEqual([]);
+      await start.click();
+      const face = page.locator(".practice-face");
+      await expect(face).toContainText("漢字 日本");
+      await face.click();
+      await expect(face).toContainText("chữ Hán");
+      await expect(page.locator(".practice-ratings button")).toHaveCount(4);
+      await fits(page);
+      await page.screenshot({
+        path: test.info().outputPath("flash.png"),
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: /Good/ }).click();
+      await page.getByText("Thử lưu lại").click();
+      await page.getByText("Xem tổng kết").click();
+      await expect(page.getByText("Tổng kết phiên")).toBeVisible();
+      expect(state.commands).toEqual(["start", "ensure_card", "finish"]);
+      expect(state.reviews).toHaveLength(2);
+      expect(state.reviews[0]).toEqual(state.reviews[1]);
+      expect(state.reviews[0]).toMatchObject({
+        rating: 3,
+        language_id: jaId,
+        expected_revision: 0,
+      });
+    },
+  );
+test("workspace switch and independent manual quiz", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await setup(page);
+  const language = page.getByLabel("Ngôn ngữ luyện tập");
+  await language.selectOption(enId);
+  await page.getByText("Trắc nghiệm", { exact: true }).click();
+  await expect(page.getByText(/Cần ít nhất 4/)).toBeVisible();
+  await language.selectOption(jaId);
+  await page.getByText("Trắc nghiệm", { exact: true }).click();
+  await page.getByLabel("Số câu").fill("1");
+  await page
+    .getByRole("combobox", { name: "Cấp độ", exact: true })
+    .selectOption({ label: "N5" });
+  await page.getByRole("button", { name: /Bắt đầu/ }).click();
+  await expect(page.locator(".practice-pair button")).toHaveCount(4);
+  await fits(page);
+  await page.screenshot({
+    path: test.info().outputPath("quiz.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: /chữ Hán/ }).click();
+  await expect(page.getByText("Chính xác!")).toBeVisible();
+  await page.getByText("Xem tổng kết").click();
+  await expect(page.getByText(/Lịch FSRS không thay đổi/)).toBeVisible();
+  expect(state.manual[0]).toMatchObject({
+    knowledge_item_id: state.first.id,
+    is_correct: true,
+  });
+  expect(state.commands).toEqual(["start", "manual_answer", "finish"]);
+  expect(state.reviews).toHaveLength(0);
+});
+test("scheduled card uses its original revision and advances before early finish", async ({
+  page,
+}) => {
+  const state = await setup(page, true);
+  await page.getByLabel("Số câu").fill("2");
+  await page.getByRole("button", { name: /Bắt đầu · 2/ }).click();
+  await expect(page.locator(".practice-face")).toContainText("漢字 日本");
+  await page.getByText("Lật thẻ").click();
+  await page.getByRole("button", { name: /Hard/ }).click();
+  await page.getByText("Câu tiếp theo").click();
+  await expect(page.getByText("Câu 2 / 2")).toBeVisible();
+  await expect(
+    page.getByRole("progressbar", { name: "Tiến độ phiên" }),
+  ).toHaveAttribute("value", "1");
+  page.once("dialog", (d) => d.accept());
+  await page.getByText("Kết thúc sớm").click();
+  await expect(page.getByText("1 / 2 câu")).toBeVisible();
+  expect(state.reviews[0]).toMatchObject({ expected_revision: 7, rating: 2 });
+  expect(state.commands).toEqual(["start", "finish"]);
+});

@@ -1,0 +1,167 @@
+.practice,
+.practice-form,
+.practice-turn,
+.practice-summary {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.practice {
+  max-width: 850px;
+  margin: auto;
+}
+.practice :is(label, select, input, button, .card) {
+  min-width: 0;
+}
+.practice :is(select, input) {
+  font-size: 16px;
+}
+.practice-stats,
+.practice-pair,
+.practice-ratings,
+.practice-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.practice-stats {
+  border-top: 3px solid var(--accent);
+}
+.practice-stats > div:last-child {
+  grid-column: 1/-1;
+}
+.practice-stats strong,
+.practice-summary strong {
+  display: block;
+  font-size: 26px;
+  color: var(--primary);
+  font-weight: 600;
+}
+.practice-stats div:last-child strong,
+.practice-summary svg {
+  color: var(--success);
+}
+.practice :is(span, .practice-row) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.practice-row {
+  justify-content: space-between;
+}
+.practice progress {
+  width: 100%;
+  height: 9px;
+  accent-color: var(--success);
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--border);
+}
+.practice progress::-webkit-progress-bar {
+  background: var(--border);
+}
+.practice progress::-webkit-progress-value {
+  background: var(--success);
+}
+.practice-hint,
+.practice-face span,
+.practice-row {
+  color: var(--muted);
+  font-weight: 400;
+}
+.practice-fields label:first-child {
+  grid-column: 1/-1;
+}
+.practice-pair button,
+.practice-ratings button {
+  padding: 10px 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.practice-pair [aria-pressed="true"],
+.practice .picked {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+.practice-turn button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.practice .right,
+.practice-face[aria-pressed="true"] {
+  border-color: var(--success);
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 7%, var(--surface));
+}
+.practice-face,
+.practice-summary {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 20px;
+  min-height: clamp(210px, 35dvh, 380px);
+}
+.practice-face strong {
+  font-size: clamp(22px, 4vw, 36px);
+  font-weight: 600;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+.practice-face span:last-child {
+  color: var(--primary);
+}
+.practice-ratings button {
+  flex-direction: column;
+  gap: 2px;
+  border-top: 3px solid var(--accent);
+}
+.practice-ratings button:first-child {
+  border-top-color: var(--primary);
+}
+.practice-ratings button:nth-child(n + 3) {
+  border-top-color: var(--success);
+}
+.practice [role="alert"] {
+  color: var(--error);
+}
+@media (max-width: 480px) {
+  .practice-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .practice-face {
+    min-height: clamp(160px, 26dvh, 260px);
+  }
+  .practice .card {
+    padding: 16px;
+  }
+  .practice-pair {
+    gap: 8px;
+  }
+  .practice-turn .practice-pair {
+    grid-template-columns: 1fr;
+  }
+  .practice-form .practice-pair button {
+    flex-direction: column;
+  }
+}
+@media (min-width: 640px) {
+  .practice-stats,
+  .practice-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .practice-fields label:nth-child(4) {
+    grid-column: span 2;
+  }
+  .practice-fields label:first-child,
+  .practice-stats > div:last-child {
+    grid-column: auto;
+  }
+  .practice-ratings {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

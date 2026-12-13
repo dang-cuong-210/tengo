@@ -1,11 +1,362 @@
-import { BookOpen } from "lucide-react";
-import { FeaturePlaceholder } from "../../components/feedback/FeaturePlaceholder";
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { Layers, ListChecks, ArrowRight, Target } from "lucide-react";
+import { useWorkspace } from "../../hooks/useWorkspace";
+import type { Language, Workspace } from "../../types/domain";
+import type { ReviewDirection, PracticeMode } from "../../types/practice";
+import { allPages } from "../../services/library";
+import { practiceService as service } from "../../services/practice";
+import { knowledgeService } from "../../services/knowledge";
+import { tagService } from "../../services/tags";
+import { collectionService } from "../../services/collections";
+import { categories, workspaceKinds, meaningPreview } from "../library/catalog";
+import { levelLabel } from "../library/levels";
+import { plan, quizPool } from "./deck";
+import { Round, type Run } from "./Round";
+import "./practice.css";
+
 export default function Practice() {
+  const { data } = useWorkspace();
+  if (!data) return null;
   return (
-    <FeaturePlaceholder
-      title="Practice"
-      description="Từng lần ôn tập, thêm một chút vững vàng."
-      Icon={BookOpen}
+    <PracticePage
+      key={data.profile.id + data.settings.active_language_id}
+      workspace={data}
     />
+  );
+}
+function PracticePage({ workspace }: { workspace: Workspace }) {
+  const languages = workspace.languages.filter((l) => !l.is_archived);
+  const [selected, setSelected] = useState(
+    workspace.settings.active_language_id,
+  );
+  const language = languages.find((l) => l.id === selected) ?? languages[0];
+  const [run, setRun] = useState<Run>();
+  return (
+    <div className="practice">
+      <header>
+        <p className="eyebrow">TENGO · PRACTICE</p>
+        <h1>Luyện tập</h1>
+      </header>
+      {!language ? (
+        <Link to="/settings/languages">Thêm ngôn ngữ để luyện tập</Link>
+      ) : run ? (
+        <Round run={run} onDone={() => setRun(undefined)} />
+      ) : (
+        <>
+          <label>
+            Ngôn ngữ luyện tập
+            <select
+              value={language.id}
+              onChange={(e) => setSelected(e.target.value)}
+            >
+              {languages.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name} · {l.native_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Setup
+            key={language.id}
+            language={language}
+            goal={
+              workspace.goals.find((g) => g.language_id === language.id)
+                ?.daily_review_goal
+            }
+            begin={setRun}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+async function load(id: string) {
+  const [queue, cards, items, tags, topics] = await Promise.all([
+    service.queue(id, 500),
+    allPages((offset) => service.cards(id, offset)),
+    allPages((offset) => knowledgeService.list(id, { limit: 100, offset })),
+    allPages((offset) => tagService.list(id, { limit: 100, offset })),
+    allPages((offset) => collectionService.list(id, { limit: 100, offset })),
+  ]);
+  return {
+    queue,
+    cards,
+    items: items.filter((item) => meaningPreview(item).trim()),
+    levels: tags.filter((t) => levelLabel(t.name)),
+    topics,
+  };
+}
+function Setup({
+  language,
+  goal,
+  begin,
+}: {
+  language: Language;
+  goal?: number;
+  begin: (run: Run) => void;
+}) {
+  const id = language.id;
+  const [mode, setMode] = useState<PracticeMode>("fsrs");
+  const [direction, setDirection] = useState<ReviewDirection>("forward");
+  const [kind, setKind] = useState("");
+  const [topic, setTopic] = useState("");
+  const [level, setLevel] = useState("");
+  const [size, setSize] = useState("10");
+  const key = ["practice", language.user_id, id];
+  const data = useQuery({
+    queryKey: key,
+    queryFn: () => load(id),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  });
+  const filtering = !!(topic || level);
+  const filtered = useQuery({
+    queryKey: [...key, topic, level],
+    enabled: filtering,
+    staleTime: 0,
+    queryFn: async () =>
+      new Set(
+        (
+          await allPages((offset) =>
+            knowledgeService.list(id, {
+              limit: 100,
+              offset,
+              collectionId: topic || undefined,
+              tagIds: level ? [level] : [],
+            }),
+          )
+        ).map((item) => item.id),
+      ),
+  });
+  const sync = useMutation({
+    mutationFn: async (rows: { id: string; revision: string }[]) => {
+      for (const row of rows)
+        await service.refreshCard(id, row.id, row.revision);
+    },
+    onSettled: async () => {
+      await data.refetch();
+    },
+  });
+  if (data.isError || (filtered.isError && filtering))
+    return (
+      <div role="alert" className="card">
+        Không thể tải dữ liệu luyện tập.{" "}
+        <button
+          onClick={() => {
+            void data.refetch();
+            if (filtering) void filtered.refetch();
+          }}
+        >
+          Thử lại
+        </button>
+      </div>
+    );
+  if (!data.data) return <p role="status">Đang tải lịch ôn…</p>;
+  const { items, cards, queue, topics, levels } = data.data;
+  const counts = {
+    vocabulary: 0,
+    grammar: 0,
+    kanji: 0,
+    hanzi: 0,
+    phrase: 0,
+    note: 0,
+  };
+  for (const item of items) counts[item.kind]++;
+  const matches = items.filter(
+    (item) =>
+      (!kind || kind === item.kind) &&
+      (!filtering || filtered.data?.has(item.id)),
+  );
+  const dashboard = plan(items, cards, queue, direction);
+  const deck = plan(matches, cards, queue, direction);
+  const flash = mode === "fsrs";
+  const pool = quizPool(items, direction);
+  const count = Number(size);
+  const available = flash
+    ? deck.ready.length
+    : matches.filter(pool.available).length;
+  const total = Math.min(count, available);
+  const loading =
+    (filtering && filtered.isFetching) || data.isFetching || sync.isPending;
+  const reviewed =
+    goal === undefined ? 0 : Math.max(0, goal - queue.review_remaining);
+  return (
+    <>
+      <section className="card practice-stats" aria-label="Hôm nay">
+        <div>
+          Đến hạn<strong>{dashboard.due}</strong>
+        </div>
+        <div>
+          Kiến thức mới<strong>{dashboard.fresh}</strong>
+        </div>
+        <div>
+          <span>
+            <Target size={16} /> Mục tiêu ôn hôm nay
+          </span>
+          <strong>{goal === undefined ? "—" : reviewed + " / " + goal}</strong>
+          <progress aria-label="Mục tiêu ôn" value={reviewed} max={goal || 1} />
+        </div>
+      </section>
+      <p className="practice-hint">
+        Theo chiều thẻ đã chọn · Còn {queue.new_remaining} lượt học mới và{" "}
+        {queue.review_remaining} lượt ôn theo mục tiêu hôm nay.
+      </p>
+      {dashboard.refresh.length > 0 && (
+        <div className="card">
+          <p>
+            {dashboard.refresh.length} thẻ có nội dung đã sửa. Cập nhật để tiếp
+            tục theo lịch cũ.
+          </p>
+          <button
+            disabled={loading}
+            onClick={() => sync.mutate(dashboard.refresh)}
+          >
+            Cập nhật thẻ
+          </button>
+          {sync.isError && (
+            <p role="alert">Chưa cập nhật hết thẻ. Vui lòng thử lại.</p>
+          )}
+        </div>
+      )}
+      {!items.length ? (
+        <div className="card">
+          <h2>Chưa có kiến thức để luyện tập</h2>
+          <Link to="/library">Mở thư viện</Link>
+        </div>
+      ) : (
+        <form
+          className="card practice-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (loading || !total) return;
+            begin({
+              id: crypto.randomUUID(),
+              language,
+              mode,
+              direction,
+              questions: flash
+                ? deck.ready.slice(0, total)
+                : pool.build(matches, total),
+            });
+          }}
+        >
+          <h2>Phiên luyện tập</h2>
+          <div className="practice-pair">
+            <button
+              type="button"
+              aria-pressed={flash}
+              onClick={() => setMode("fsrs")}
+            >
+              <Layers size={20} />
+              Flashcard
+            </button>
+            <button
+              type="button"
+              aria-pressed={!flash}
+              onClick={() => setMode("manual")}
+            >
+              <ListChecks size={20} />
+              Trắc nghiệm
+            </button>
+          </div>
+          <p className="practice-hint">
+            {flash
+              ? "Ôn thẻ đến hạn trước, sau đó học thẻ mới. Đánh giá để cập nhật lịch FSRS."
+              : "Chọn 1 trong 4 đáp án từ cùng ngôn ngữ. Lưu kết quả riêng, giữ nguyên lịch FSRS."}
+          </p>
+          <div className="practice-fields">
+            <label>
+              Danh mục
+              <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                <option value="">Tất cả</option>
+                {workspaceKinds(language.language_code, counts).map((k) => (
+                  <option key={k} value={k}>
+                    {categories[k].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Chủ đề
+              <select value={topic} onChange={(e) => setTopic(e.target.value)}>
+                <option value="">Tất cả</option>
+                {topics.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Cấp độ
+              <select value={level} onChange={(e) => setLevel(e.target.value)}>
+                <option value="">Tất cả</option>
+                {levels.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {levelLabel(t.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Chiều thẻ
+              <select
+                value={direction}
+                onChange={(e) =>
+                  setDirection(
+                    e.target.value === "reverse" ? "reverse" : "forward",
+                  )
+                }
+              >
+                <option value="forward">Từ → Nghĩa</option>
+                <option value="reverse">Nghĩa → Từ</option>
+              </select>
+            </label>
+            <label>
+              Số câu
+              <input
+                type="number"
+                inputMode="numeric"
+                required
+                min={1}
+                max={50}
+                value={size}
+                onChange={(e) => setSize(e.target.value)}
+              />
+            </label>
+          </div>
+          <p role="status">
+            {loading
+              ? "Đang cập nhật…"
+              : !matches.length
+                ? "Không có kiến thức khớp bộ lọc."
+                : !available
+                  ? flash
+                    ? "Chưa có thẻ phù hợp trong lịch hôm nay. Bạn có thể luyện trắc nghiệm."
+                    : "Cần ít nhất 4 đáp án khác nhau trong ngôn ngữ này để tạo câu trắc nghiệm."
+                  : available + " câu có thể luyện · Tối đa 50 câu mỗi phiên"}
+          </p>
+          <button
+            className="primary"
+            disabled={
+              loading ||
+              !available ||
+              count < 1 ||
+              count > 50 ||
+              !Number.isInteger(count)
+            }
+          >
+            Bắt đầu
+            {total > 0 && count <= 50 && Number.isInteger(count)
+              ? " · " + total + " câu"
+              : ""}
+            <ArrowRight size={18} />
+          </button>
+        </form>
+      )}
+    </>
   );
 }

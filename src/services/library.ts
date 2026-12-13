@@ -2,7 +2,7 @@ import { knowledgeService } from "./knowledge";
 import { tagService } from "./tags";
 import { collectionService } from "./collections";
 import { libraryIdSchema } from "../lib/validation/knowledge";
-async function allPages<T>(
+export async function allPages<T>(
   fetchPage: (offset: number) => Promise<T[]>,
 ): Promise<T[]> {
   const rows: T[] = [];

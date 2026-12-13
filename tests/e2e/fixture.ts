@@ -101,7 +101,15 @@ export async function fixture(
       else result = {};
     } else if (url.pathname.includes("/rpc/")) {
       const rpc = url.pathname.split("/").at(-1);
-      if (rpc === "create_language") {
+      if (rpc === "practice_queue") {
+        result = {
+          server_now: "2026-12-14T00:00:00Z",
+          new_remaining: 10,
+          review_remaining: 20,
+          cards: [],
+          needs_refresh: [],
+        };
+      } else if (rpc === "create_language") {
         const l = body?.p_language as (typeof languages)[number];
         if (languages.some((x) => x.language_code === l.language_code)) {
           await route.fulfill({
@@ -184,6 +192,7 @@ export async function fixture(
               : table === "languages"
                 ? [...languages].sort((a, b) => a.sort_order - b.sort_order)
                 : [
+                      "review_cards",
                       "knowledge_items",
                       "tags",
                       "knowledge_tags",

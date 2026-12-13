@@ -72,8 +72,7 @@ const CollectionView = lazy(() =>
     default: module.CollectionView,
   })),
 );
-// These small placeholder pages do not warrant another network request.
-import Practice from "../../features/practice/Practice";
+const Practice = lazy(() => import("../../features/practice/Practice"));
 import AiTutor from "../../features/ai-tutor/AiTutor";
 import Statistics from "../../features/statistics/Statistics";
 import { ThemeSync } from "../providers/ThemeSync";
