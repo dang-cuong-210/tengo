@@ -182,7 +182,73 @@ try {
       "utf8",
     ),
   );
+  await sql(
+    await readFile(
+      new URL(
+        "../migrations/20261214164213_statistics_summary.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
   await sql("commit");
+  const stats = async (lang, kind = null, page = 0) =>
+    (
+      await row(
+        "select public.statistics_summary($1,$2,null,null,$3) summary",
+        [lang, kind, page],
+      )
+    ).summary;
+  await ok("Statistics is invoker-only and workspace isolated", async () => {
+    for (const role of ["anon", "service_role"]) {
+      await sql("set role " + role);
+      await denied(() => stats(ja), "42501");
+      await admin();
+    }
+    await as(b);
+    await denied(() => stats(ja), "42501");
+    assert.equal((await stats(bja)).total, 0);
+    await as(a);
+    assert.equal((await stats(ja)).total, 1);
+    assert.equal((await stats(en)).total, 0);
+    await admin();
+  });
+  await ok(
+    "Statistics intersects active topics and levels, including RLS",
+    async () => {
+      await as(a);
+      await sql("begin");
+      const topic = await row(
+        "insert into collections(language_id,name) values($1,'Japanese') returning id",
+        [ja],
+      );
+      const level = await row(
+        "insert into tags(language_id,name) values($1,'N5') returning id",
+        [ja],
+      );
+      await q(
+        "insert into collection_items(language_id,collection_id,knowledge_item_id) values($1,$2,$3)",
+        [ja, topic.id, k.id],
+      );
+      const total = async () =>
+        (
+          await row(
+            "select public.statistics_summary($1,'vocabulary',$2,$3)->'total' n",
+            [ja, topic.id, level.id],
+          )
+        ).n;
+      assert.equal(await total(), 0);
+      await q(
+        "insert into knowledge_tags(language_id,tag_id,knowledge_item_id) values($1,$2,$3)",
+        [ja, level.id, k.id],
+      );
+      assert.equal(await total(), 1);
+      await q("update tags set deleted_at=now() where id=$1", [level.id]);
+      assert.equal(await total(), 0);
+      await sql("rollback");
+      await admin();
+    },
+  );
   await ok(
     "migration preserves all nine Foundation and Knowledge tables",
     async () => assert.deepEqual(await snapshot(), before),
@@ -340,6 +406,18 @@ try {
     "atomic FSRS update + immutable log + answer + session aggregate",
     async () => {
       first = await commit(p);
+      await as(a);
+      const report = await stats(ja, "vocabulary");
+      assert.equal(report.correct, 2);
+      assert.equal(report.ms, 1634);
+      assert.equal(report.learned, 1);
+      assert.equal(report.memory[0][4], 1);
+      assert.equal(
+        Object.values(report.forecast).reduce((x, y) => x + y, 0),
+        1,
+      );
+      assert.equal((await stats(ja, "grammar")).sessions, 0);
+      assert.deepEqual((await stats(ja, null, 1)).history, []);
       forward = await getCard(forward.id);
       assert.equal(forward.repetitions, 1);
       assert.equal(forward.revision, 1);

@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { organizationFixture } from "./organizationFixture";
 import { enId, jaId, uid, fixture } from "./fixture";
 import { ALGORITHM_VERSION } from "../../src/lib/fsrs/version";
+test.use({ timezoneId: "UTC" });
 for (const width of [320, 390, 1440])
   test(
     "statistics filters, charts and isolation at " + width,
@@ -47,6 +48,64 @@ for (const width of [320, 390, 1440])
         answered_at: new Date(now - Math.floor(i / 4) * day).toISOString(),
         is_correct: i % 2 === 0,
       }));
+      await page.route("**/rest/v1/rpc/statistics_summary", (route) => {
+        const {
+          p_language_id: workspace,
+          p_kind,
+          p_topic,
+          p_level,
+        } = route.request().postDataJSON();
+        if (workspace === enId)
+          return route.fulfill({
+            json: {
+              account: uid,
+              workspace,
+              timezone: "UTC",
+              today: new Date(now).toISOString().slice(0, 10),
+              total: 1,
+              learned: 0,
+              due: 0,
+              days: {},
+              kinds: {},
+              history: [],
+              sessions: 0,
+              ms: 0,
+              correct: 0,
+              forecast: {},
+              distribution: [1, 0, 0, 0],
+              memory: [],
+            },
+          });
+        expect(workspace).toBe(jaId);
+        const filtered = p_kind === "vocabulary" && !!p_topic && !!p_level;
+        const count = filtered ? 10 : 20;
+        const days = Object.fromEntries(
+          Array.from({ length: 5 }, (_, i) => [
+            new Date(now - i * day).toISOString().slice(0, 10),
+            count / 5,
+          ]),
+        );
+        return route.fulfill({
+          json: {
+            account: uid,
+            workspace,
+            timezone: "UTC",
+            today: new Date(now).toISOString().slice(0, 10),
+            total: filtered ? 1 : 3,
+            learned: 2,
+            due: 1,
+            days,
+            kinds: { vocabulary: 1 },
+            history: [{ ...session, count, correct: 10, ms: count * 1500 }],
+            sessions: 1,
+            ms: count * 1500,
+            correct: 10,
+            forecast: { 2: 1 },
+            distribution: [filtered ? 0 : 2, 0, 1, 0],
+            memory: [[172800, 4, 0.1, 4, 2]],
+          },
+        });
+      });
       const scope = page.locator(".stats");
       const kpis = scope.locator(".stats-kpis strong");
       await page.goto("/statistics");
@@ -112,7 +171,7 @@ test("statistics distinguishes failed requests from empty history", async ({
 }) => {
   await fixture(page);
   let fail = true;
-  await page.route("**/rest/v1/practice_answers?*", (route) =>
+  await page.route("**/rest/v1/rpc/statistics_summary", (route) =>
     fail
       ? route.fulfill({
           status: 403,
@@ -127,4 +186,22 @@ test("statistics distinguishes failed requests from empty history", async ({
   await page.getByRole("button", { name: "Thử lại" }).click();
   await expect(page.locator(".stats-scores strong")).toHaveText(["—", "—"]);
   await expect(page.getByText("Chưa có phiên luyện tập.")).toBeVisible();
+});
+
+test("Dashboard shares the workspace report with Statistics until refreshed", async ({
+  page,
+}) => {
+  await fixture(page);
+  let requests = 0;
+  await page.route("**/rest/v1/rpc/statistics_summary", (route) => {
+    requests++;
+    return route.fallback();
+  });
+  await page.goto("/dashboard");
+  await expect(page.getByText("0 thẻ đến hạn")).toBeVisible();
+  await page.getByRole("link", { name: "Xem thống kê" }).click();
+  await expect(page.locator(".stats-kpis strong")).toHaveCount(4);
+  expect(requests).toBe(1);
+  await page.getByRole("button", { name: "Cập nhật thống kê" }).click();
+  await expect.poll(() => requests).toBe(2);
 });

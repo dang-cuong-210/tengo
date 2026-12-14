@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { refreshStatistics } from "../../hooks/useStatistics";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Layers, ListChecks, ArrowRight, Target } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
@@ -109,13 +110,20 @@ function Setup({
     networkMode: "always",
     onSuccess: begin,
   });
+  const cache = useQueryClient();
   const close = useMutation({
     mutationFn: async () => {
       await service.start(language.id, saved!.id, saved!.mode);
       await service.finish(language.id, saved!.id);
       clear(language, saved!.id);
     },
-    onSuccess: () => setSaved(undefined),
+    onSuccess: () => {
+      refreshStatistics(cache, language);
+      void cache.invalidateQueries({
+        queryKey: ["practice", language.user_id, language.id],
+      });
+      setSaved(undefined);
+    },
   });
   if (saved)
     return (

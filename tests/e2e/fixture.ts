@@ -101,7 +101,26 @@ export async function fixture(
       else result = {};
     } else if (url.pathname.includes("/rpc/")) {
       const rpc = url.pathname.split("/").at(-1);
-      if (rpc === "practice_queue") {
+      if (rpc === "statistics_summary") {
+        result = {
+          account: accountId,
+          workspace: body?.p_language_id,
+          timezone: settings.timezone,
+          today: new Date().toISOString().slice(0, 10),
+          total: 0,
+          learned: 0,
+          due: 0,
+          days: {},
+          kinds: {},
+          history: [],
+          sessions: 0,
+          ms: 0,
+          correct: 0,
+          forecast: {},
+          distribution: [0, 0, 0, 0],
+          memory: [],
+        };
+      } else if (rpc === "practice_queue") {
         result = {
           server_now: "2026-12-14T00:00:00Z",
           new_remaining: 10,

@@ -7,6 +7,7 @@ import {
   type Snapshot,
   type Answer,
 } from "./resume";
+import { refreshStatistics } from "../../hooks/useStatistics";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, RotateCw } from "lucide-react";
 import type { Language } from "../../types/domain";
@@ -126,6 +127,7 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
     mutationFn: () => service.finish(language.id, id),
     onSuccess: () => {
       clear(language, id);
+      refreshStatistics(cache, language);
       return cache.invalidateQueries({
         queryKey: ["practice", language.user_id, language.id],
       });
@@ -237,13 +239,17 @@ function Turn({
   const flipped = snapshot.flipped;
   const [since] = useState(() => performance.now());
   const selection = snapshot.answer;
+  const cache = useQueryClient();
   const save = useMutation({
     networkMode: "always",
     mutationFn: (send: () => Promise<void>) => {
       if (!navigator.onLine) throw Error("offline");
       return send();
     },
-    onSuccess: () => persist({ confirmed: true }),
+    onSuccess: () => {
+      refreshStatistics(cache, run.language);
+      persist({ confirmed: true });
+    },
   });
   const busy = save.isPending || finishing;
   const done = snapshot.confirmed;

@@ -7,18 +7,25 @@ import {
   Sprout,
 } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
+import { useStatistics } from "../../hooks/useStatistics";
 export function Dashboard() {
   const { data } = useWorkspace();
-  if (!data) return null;
-  const language = data.languages.find(
+  const language = data?.languages.find(
     (l) => l.id === data.settings.active_language_id && !l.is_archived,
   );
+  const report = useStatistics({
+    id: language?.id ?? "",
+    user: data?.profile.id ?? "",
+    zone: data?.settings.timezone ?? "",
+  });
+  const stats = report.data;
+  if (!data) return null;
   const goals = data.goals.find((g) => g.language_id === language?.id);
   return (
     <>
       <div className="page-top">
         <span className="eyebrow">MỘT CHÚT MỖI NGÀY, MỘT THẾ GIỚI MỚI</span>
-        <span className="phase-badge">Foundation · 01</span>
+        <span className="phase-badge">Tengo</span>
       </div>
       <header className="page-heading">
         <h1>
@@ -92,11 +99,23 @@ export function Dashboard() {
           </div>
           <div className="empty-state">
             <Sprout size={36} />
-            <h3>Mọi điều lớn đều từ một hạt mầm.</h3>
-            <p>
-              Mở Thư viện để tìm lại và khám phá những kiến thức trong không
-              gian ngôn ngữ của bạn.
-            </p>
+            {stats ? (
+              <>
+                <h3>{stats.total} kiến thức</h3>
+                <p>{stats.learned} thẻ đã học</p>
+                <Link to="/statistics">
+                  Xem thống kê <ArrowUpRight size={16} />
+                </Link>
+              </>
+            ) : report.isError ? (
+              <button onClick={() => void report.refetch()}>
+                Thử tải lại thống kê
+              </button>
+            ) : (
+              <p>
+                {language ? "Đang tải thống kê…" : "Chọn ngôn ngữ để bắt đầu"}
+              </p>
+            )}
             <Link to="/library">
               Khám phá Library <ArrowUpRight size={16} />
             </Link>
@@ -109,10 +128,12 @@ export function Dashboard() {
           </div>
           <div className="empty-state">
             <span className="empty-symbol">復</span>
-            <h3>Cho kiến thức thời gian đâm rễ.</h3>
-            <p>
-              Chưa có dữ liệu ôn tập. Tính năng luyện tập đang được phát triển.
-            </p>
+            {stats && (
+              <>
+                <h3>{stats.due} thẻ đến hạn</h3>
+                <p>Hôm nay · {stats.days[stats.today] ?? 0} lượt trả lời</p>
+              </>
+            )}
             <Link to="/practice">
               Đến Practice <ArrowUpRight size={16} />
             </Link>

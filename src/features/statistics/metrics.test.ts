@@ -1,8 +1,8 @@
 import { it, expect } from "vitest";
 import { DefaultScheduler } from "ts-fsrs";
-import { activity, summarize, shift } from "./metrics";
+import { activity, aggregate, shift } from "./metrics";
 import { newCard } from "../../test-fixtures/practice";
-import type { StatisticsData } from "../../services/statistics";
+import { summarize, type StatisticsData } from "../../test-fixtures/statistics";
 const now = Date.parse("2026-12-31T16:30:00Z");
 const date = "2027-01-01";
 const item = {
@@ -129,4 +129,32 @@ it("filters per answer in mixed sessions and distinguishes no evidence from zero
     recall: null,
     streak: 0,
   });
+});
+
+it("matches row-level calculations across local midnight, grouped FSRS samples and sparse forecasts", () => {
+  const expected = stats(data());
+  const result = aggregate({
+    account: "a",
+    workspace: "ja",
+    timezone: "Asia/Tokyo",
+    today: date,
+    total: 2,
+    kinds: { note: 1, vocabulary: 1 },
+    sessions: 1,
+    history: [],
+    learned: 3,
+    due: 1,
+    distribution: [1, 0, 1, 0],
+    days: Object.fromEntries(expected.days),
+    correct: expected.correct,
+    ms: expected.ms,
+    memory: [[86400, 4, 0.1, 5, 3]],
+    forecast: { 6: 1, 29: 1 },
+  });
+  expect(result.recall).toBeCloseTo(expected.recall!, 10);
+  expect(result.samples).toBe(3);
+  expect(result.streak).toBe(expected.streak);
+  expect(result.heatmap).toEqual(expected.heatmap);
+  expect(result.forecast.slice(0, 7).reduce((a, b) => a + b)).toBe(1);
+  expect(result.forecast.reduce((a, b) => a + b)).toBe(2);
 });

@@ -359,3 +359,31 @@
 .stats-future button:hover {
   background: var(--pale);
 }
+@media (max-width: 480px) {
+  .stats-bars {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 6px;
+    height: 182px;
+  }
+  .stats-bars > div {
+    min-width: 40px;
+    scroll-snap-align: end;
+  }
+  .stats-bars span {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .stats-bars b {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .stats-step button,
+  .stats-toggle button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .stats-filters select {
+    font-size: 16px;
+  }
+}

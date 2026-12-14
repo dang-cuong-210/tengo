@@ -104,6 +104,16 @@ export interface Database {
         Args: { p_command: string; p_language_id: string; p_payload: Json };
         Returns: Json;
       };
+      statistics_summary: {
+        Args: {
+          p_language_id: string;
+          p_kind: string | null;
+          p_topic: string | null;
+          p_level: string | null;
+          p_page: number;
+        };
+        Returns: Json;
+      };
       practice_queue: {
         Args: { p_language_id: string; p_limit?: number };
         Returns: Json;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -13,8 +13,8 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Workspace, Language } from "../../types/domain";
-import { loadStatistics } from "../../services/statistics";
-import { filteredIds } from "../../services/practiceIndex";
+import { metadata, historyFor, type Scope } from "../../services/statistics";
+import { useStatistics, statisticsKey } from "../../hooks/useStatistics";
 import { categories, workspaceKinds } from "../library/catalog";
 import { levelLabel } from "../library/levels";
 import {
@@ -22,7 +22,7 @@ import {
   duration,
   shift,
   shortDate,
-  summarize,
+  aggregate,
   type Metrics,
   type Period,
 } from "./metrics";
@@ -86,56 +86,36 @@ function Dashboard({
   const [kind, setKind] = useState(""),
     [topic, setTopic] = useState(""),
     [level, setLevel] = useState("");
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
-  const id = language.id,
-    key = ["statistics", user, id];
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => loadStatistics(user, id),
+  const id = language.id;
+  const scope = { user, id, zone, kind, topic, level };
+  const query = useStatistics(scope);
+  const links = useQuery({
+    queryKey: ["library", user, id, "statisticsFilters"],
+    queryFn: () => metadata(user, id),
+    staleTime: 300000,
     retry: 1,
   });
   const filtered = !!(topic || level);
-  const links = useQuery({
-    queryKey: [...key, topic, level],
-    queryFn: () => filteredIds(id, topic, level),
-    enabled: filtered,
-    retry: 1,
-  });
-  const data = query.data;
+  const data = links.data;
   const stats = useMemo(
-    () =>
-      data && (!filtered || links.data)
-        ? summarize(
-            data,
-            zone,
-            Math.max(query.dataUpdatedAt, now),
-            kind,
-            filtered ? links.data : undefined,
-          )
-        : null,
-    [data, filtered, links.data, zone, now, query.dataUpdatedAt, kind],
+    () => query.data && aggregate(query.data),
+    [query.data],
   );
   const refresh = () => {
     void query.refetch();
-    if (filtered) void links.refetch();
+    void links.refetch();
   };
-  const failed = query.isError || (filtered && links.isError);
-  const counts = useMemo(() => {
-    const values = {
-      vocabulary: 0,
-      grammar: 0,
-      kanji: 0,
-      hanzi: 0,
-      phrase: 0,
-      note: 0,
-    };
-    for (const row of data?.items ?? []) values[row.kind]++;
-    return values;
-  }, [data]);
+  const failed = query.isError || links.isError;
+  const counts = {
+    vocabulary: 0,
+    grammar: 0,
+    kanji: 0,
+    hanzi: 0,
+    phrase: 0,
+    note: 0,
+    ...stats?.kinds,
+    ...(kind ? { [kind]: 1 } : {}),
+  };
   return (
     <>
       {data && (
@@ -227,6 +207,7 @@ function Dashboard({
             <Forecast stats={stats} />
           </div>
           <History
+            scope={scope}
             key={[kind, topic, level].join(":")}
             stats={stats}
             zone={zone}
@@ -288,7 +269,7 @@ function Activity({ stats }: { stats: Metrics }) {
       </p>
       <div className="stats-bars">
         {bars.map((b) => (
-          <div key={b.start}>
+          <div key={b.start} aria-label={b.start + " · " + b.value + " lượt"}>
             <b>{b.value}</b>
             <i style={{ height: Math.max(2, (b.value / peak) * 100) }} />
             <span>{b.label}</span>
@@ -444,10 +425,26 @@ function Forecast({ stats: s }: { stats: Metrics }) {
     </section>
   );
 }
-function History({ stats, zone }: { stats: Metrics; zone: string }) {
+function History({
+  stats,
+  zone,
+  scope,
+}: {
+  stats: Metrics;
+  zone: string;
+  scope: Scope;
+}) {
   const [page, setPage] = useState(0);
-  const pages = Math.ceil(stats.history.length / 6);
+  const pages = Math.ceil(stats.sessions / 6);
   const current = Math.max(0, Math.min(page, pages - 1));
+  const more = useQuery({
+    queryKey: [...statisticsKey(scope), current],
+    queryFn: () => historyFor(scope, current),
+    enabled: current > 0,
+    staleTime: 60000,
+    retry: 1,
+  });
+  const rows = current ? more.data?.history : stats.history;
   const format = new Intl.DateTimeFormat("vi-VN", {
     timeZone: zone,
     dateStyle: "short",
@@ -457,13 +454,17 @@ function History({ stats, zone }: { stats: Metrics; zone: string }) {
     <section className="card">
       <div className="stats-row">
         <h2>Lịch sử luyện tập</h2>
-        <span>{stats.history.length} phiên</span>
+        <span>{stats.sessions} phiên</span>
       </div>
-      {!pages ? (
+      {current > 0 && more.isError ? (
+        <button onClick={() => void more.refetch()}>Thử lại lịch sử</button>
+      ) : !rows ? (
+        <p role="status">Đang tải lịch sử…</p>
+      ) : !pages ? (
         <p>Chưa có phiên luyện tập.</p>
       ) : (
         <ul>
-          {stats.history.slice(current * 6, current * 6 + 6).map((s) => (
+          {rows.map((s) => (
             <li key={s.id} className="stats-session">
               <div>
                 <b>{s.mode === "fsrs" ? "Flashcard" : "Trắc nghiệm"}</b>
