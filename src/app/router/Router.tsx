@@ -74,7 +74,7 @@ const CollectionView = lazy(() =>
 );
 const Practice = lazy(() => import("../../features/practice/Practice"));
 import AiTutor from "../../features/ai-tutor/AiTutor";
-import Statistics from "../../features/statistics/Statistics";
+const Statistics = lazy(() => import("../../features/statistics/Statistics"));
 import { ThemeSync } from "../providers/ThemeSync";
 function Protected() {
   const { session, loading, failed } = useAuth();

@@ -6,7 +6,8 @@ import {
 import { ratingSchema, retentionSchema } from "../validation/practice.ts";
 import type { ReviewCard, ReviewRating } from "../../types/practice.ts";
 
-export const ALGORITHM_VERSION = "ts-fsrs@6.0.1/FSRS-7/tengo-1";
+import { ALGORITHM_VERSION } from "./version.ts";
+export { ALGORITHM_VERSION };
 
 export async function scheduleReview(
   card: ReviewCard,

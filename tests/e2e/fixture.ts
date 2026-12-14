@@ -193,6 +193,8 @@ export async function fixture(
                 ? [...languages].sort((a, b) => a.sort_order - b.sort_order)
                 : [
                       "review_cards",
+                      "practice_sessions",
+                      "practice_answers",
                       "knowledge_items",
                       "tags",
                       "knowledge_tags",
