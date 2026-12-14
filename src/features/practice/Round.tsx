@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
+import {
+  clear,
+  initial,
+  read,
+  write,
+  type Snapshot,
+  type Answer,
+} from "./resume";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, RotateCw } from "lucide-react";
 import type { Language } from "../../types/domain";
-import type {
-  PracticeMode,
-  ReviewDirection,
-  ReviewRating,
-} from "../../types/practice";
+import type { PracticeMode, ReviewDirection } from "../../types/practice";
 import { practiceService as service } from "../../services/practice";
 import { categories, reading } from "../library/catalog";
 import { faces, type Question } from "./deck";
@@ -17,16 +21,12 @@ export interface Run {
   mode: PracticeMode;
   direction: ReviewDirection;
   questions: Question[];
+  checkpoint?: Snapshot;
 }
 const ratings = ["Again", "Hard", "Good", "Easy"] as const;
 const grades = [1, 2, 3, 4] as const;
-type Answer = {
-  rating?: ReviewRating;
-  choice?: string;
-  ms: number;
-  requestId: string;
-};
-function saveAnswer(run: Run, q: Question, answer: Answer) {
+type Update = (patch: Partial<Snapshot>) => void;
+function saveAnswer(run: Run, q: Question, answer: Answer, persist: Update) {
   const id = run.language.id;
   const common = {
     session_id: run.id,
@@ -34,7 +34,7 @@ function saveAnswer(run: Run, q: Question, answer: Answer) {
     request_id: answer.requestId,
   };
   // Capture the exact card revision for retries, even if the first response was lost.
-  let card = q.card;
+  let card = answer.card ?? q.card;
   return async () => {
     if (run.mode === "manual") {
       await service.manualAnswer(id, {
@@ -44,7 +44,17 @@ function saveAnswer(run: Run, q: Question, answer: Answer) {
       });
       return;
     }
-    if (!card) card = await service.ensureCard(id, q.item.id, run.direction);
+    if (!card) {
+      const {
+        id: cardId,
+        state,
+        suspended,
+        revision,
+        content_revision,
+      } = await service.ensureCard(id, q.item.id, run.direction);
+      card = { id: cardId, state, suspended, revision, content_revision };
+      persist({ answer: { ...answer, card } });
+    }
     if (
       !answer.rating ||
       card.content_revision !== q.item.updated_at ||
@@ -62,23 +72,66 @@ function saveAnswer(run: Run, q: Question, answer: Answer) {
   };
 }
 export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
-  const [index, setIndex] = useState(0);
+  const [snapshot, setSnapshot] = useState(
+    () => run.checkpoint ?? initial(run),
+  );
+  const current = useRef(snapshot);
+  const index = snapshot.index;
+  const [limited, setLimited] = useState(false);
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    if (!run.checkpoint) setLimited(!write(run.language, current.current));
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, [run]);
+  function persist(patch: Partial<Snapshot>) {
+    const latest = read(run.language);
+    if (
+      latest &&
+      (latest.id !== run.id ||
+        latest.index > current.current.index ||
+        (latest.index === current.current.index &&
+          latest.answer &&
+          !current.current.answer))
+    ) {
+      window.alert("Phiên đã thay đổi. Hãy tải lại để tiếp tục.");
+      return;
+    }
+    const next = { ...current.current, ...patch };
+    current.current = next;
+    setSnapshot(next);
+    setLimited(!write(run.language, next));
+  }
   const cache = useQueryClient();
   const { language, id, mode, questions } = run;
   const start = useQuery({
     queryKey: ["session", language.user_id, language.id, id],
-    queryFn: () => service.start(language.id, id, mode),
-    staleTime: Infinity,
+    queryFn: async () => {
+      const session = await service.start(language.id, id, mode);
+      if (session.ended_at) clear(language, id);
+      return session;
+    },
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: 1,
   });
   const end = useMutation({
+    networkMode: "always",
     mutationFn: () => service.finish(language.id, id),
-    onSuccess: () =>
-      cache.invalidateQueries({
+    onSuccess: () => {
+      clear(language, id);
+      return cache.invalidateQueries({
         queryKey: ["practice", language.user_id, language.id],
-      }),
+      });
+    },
   });
-  const result = end.data;
+  const result = end.data ?? (start.data?.ended_at ? start.data : undefined);
   if (result)
     return (
       <section className="card practice-summary">
@@ -118,9 +171,23 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
         <button onClick={onDone}>Quay lại</button>
       </div>
     );
-  if (!start.data) return <p role="status">Đang mở phiên…</p>;
+  if (!start.data || start.isFetching)
+    return (
+      <p role="status">
+        {offline ? "Đang chờ kết nối để mở phiên…" : "Đang mở phiên…"}
+      </p>
+    );
   return (
     <>
+      {offline && (
+        <p role="status">Mất kết nối. Hãy thử lưu lại khi có mạng.</p>
+      )}
+      {limited && (
+        <p role="alert">
+          Không lưu được phiên trên thiết bị. Hãy giữ trang này mở cho đến khi
+          đồng bộ xong.
+        </p>
+      )}
       {end.isError && (
         <p role="alert">
           Chưa thể kết thúc phiên. Các câu đã lưu vẫn được giữ lại.
@@ -132,7 +199,17 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
         index={index}
         finishing={end.isPending}
         finish={() => end.mutate()}
-        next={() => setIndex(index + 1)}
+        snapshot={snapshot}
+        persist={persist}
+        next={() => {
+          persist({
+            index: index + 1,
+            answer: undefined,
+            confirmed: false,
+            flipped: false,
+          });
+          window.scrollTo(0, 0);
+        }}
       />
     </>
   );
@@ -143,7 +220,11 @@ function Turn({
   finishing,
   finish,
   next,
+  snapshot,
+  persist,
 }: {
+  snapshot: Snapshot;
+  persist: Update;
   run: Run;
   index: number;
   finishing: boolean;
@@ -153,14 +234,19 @@ function Turn({
   const question = run.questions[index];
   const { item, options } = question;
   const [front, back] = faces(item, run.direction);
-  const [flipped, flip] = useState(false);
+  const flipped = snapshot.flipped;
   const [since] = useState(() => performance.now());
-  const [selection, setSelection] = useState<Answer>();
+  const selection = snapshot.answer;
   const save = useMutation({
-    mutationFn: (send: () => Promise<void>) => send(),
+    networkMode: "always",
+    mutationFn: (send: () => Promise<void>) => {
+      if (!navigator.onLine) throw Error("offline");
+      return send();
+    },
+    onSuccess: () => persist({ confirmed: true }),
   });
   const busy = save.isPending || finishing;
-  const done = save.isSuccess;
+  const done = snapshot.confirmed;
   const total = run.questions.length;
   const last = index === total - 1;
   function answer(at: number, value: Pick<Answer, "choice" | "rating">) {
@@ -168,10 +254,18 @@ function Turn({
     const entry = {
       ...value,
       ms: Math.min(3600000, Math.max(0, Math.round(at - since))),
-      requestId: crypto.randomUUID(),
+      requestId: snapshot.questions[index].requestId,
     };
-    setSelection(entry);
-    save.mutate(saveAnswer(run, question, entry));
+    const stored = read(run.language);
+    if (
+      stored &&
+      (stored.id !== run.id || stored.index !== index || stored.answer)
+    ) {
+      window.alert("Phiên đã thay đổi ở cửa sổ khác. Vui lòng tải lại.");
+      return;
+    }
+    persist({ answer: entry });
+    save.mutate(saveAnswer(run, question, entry, persist));
   }
   return (
     <section className="practice-turn">
@@ -225,7 +319,8 @@ function Turn({
           <button
             type="button"
             className="card practice-face"
-            onClick={() => flip(!flipped)}
+            disabled={busy}
+            onClick={() => persist({ flipped: !flipped })}
             aria-pressed={flipped}
           >
             <span>{flipped ? "Mặt sau" : "Mặt trước"}</span>
@@ -261,14 +356,19 @@ function Turn({
         </>
       )}
       {busy && <p role="status">Đang lưu…</p>}
-      {save.isError && (
+      {selection && !done && !busy && (
         <div role="alert">
           {/^(Thẻ đã|Không thể ghi nhận|Phiên đăng|Bạn không có quyền)/.test(
-            save.error.message,
+            save.error?.message ?? "",
           )
-            ? save.error.message
+            ? save.error?.message
             : "Chưa xác nhận được kết quả. Kiểm tra kết nối và thử lại."}{" "}
-          <button disabled={busy} onClick={() => save.mutate(save.variables)}>
+          <button
+            disabled={busy}
+            onClick={() =>
+              save.mutate(saveAnswer(run, question, selection, persist))
+            }
+          >
             Thử lưu lại
           </button>
         </div>

@@ -57,18 +57,6 @@ export const practiceService = {
       suspended: z.boolean().parse(suspended),
     });
   },
-  async cards(workspaceId: string, offset: number) {
-    const { client, userId, languageId } = await libraryScope(workspaceId);
-    return result(
-      await client
-        .from("review_cards")
-        .select("id,knowledge_item_id,direction,state,suspended,due_at")
-        .eq("user_id", userId)
-        .eq("language_id", languageId)
-        .order("id")
-        .range(offset, offset + 99),
-    );
-  },
   async queue(workspaceId: string, limit = 100) {
     const { client, languageId } = await libraryScope(workspaceId);
     return result(

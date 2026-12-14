@@ -53,6 +53,7 @@ async function setup(page: Page, scheduled = false) {
         cmd === "ensure_card"
           ? {
               id: crypto.randomUUID(),
+              suspended: false,
               revision: 0,
               state: 0,
               content_revision: item?.updated_at,
@@ -118,7 +119,7 @@ for (const width of [320, 1440])
         fullPage: true,
       });
       await page.getByRole("button", { name: /Good/ }).click();
-      await page.getByText("Thử lưu lại").click();
+      await page.getByRole("button", { name: "Thử lưu lại" }).click();
       await page.getByText("Xem tổng kết").click();
       await expect(page.getByText("Tổng kết phiên")).toBeVisible();
       expect(state.commands).toEqual(["start", "ensure_card", "finish"]);
@@ -181,4 +182,56 @@ test("scheduled card uses its original revision and advances before early finish
   await expect(page.getByText("1 / 2 câu")).toBeVisible();
   expect(state.reviews[0]).toMatchObject({ expected_revision: 7, rating: 2 });
   expect(state.commands).toEqual(["start", "finish"]);
+});
+test("reload after a lost response retains exact FSRS request and clears after finish", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.getByLabel("Số câu").fill("1");
+  await page.getByRole("button", { name: /Bắt đầu/ }).click();
+  await page.getByText("Lật thẻ").click();
+  await page.getByRole("button", { name: /Easy/ }).click();
+  await expect(page.getByRole("button", { name: "Thử lưu lại" })).toBeVisible();
+  await page.reload();
+  await page.getByText("Tiếp tục phiên").click();
+  await expect(page.getByText("Mặt sau")).toBeVisible();
+  await page.getByRole("button", { name: "Thử lưu lại" }).click();
+  await page.getByText("Xem tổng kết").click();
+  await expect(page.getByText("Tổng kết phiên")).toBeVisible();
+  expect(state.commands.filter((c) => c === "ensure_card")).toHaveLength(1);
+  expect(state.reviews).toHaveLength(2);
+  expect(state.reviews[1]).toEqual(state.reviews[0]);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Bắt đầu/ })).toBeVisible();
+});
+test("offline quiz, workspace isolation, retry and restored progress", async ({
+  page,
+  context,
+}) => {
+  const state = await setup(page);
+  await page.getByText("Trắc nghiệm", { exact: true }).click();
+  await page.getByLabel("Số câu").fill("2");
+  await page.getByRole("button", { name: /Bắt đầu/ }).click();
+  const options = page.locator(".practice-pair button");
+  await expect(options).toHaveCount(4);
+  await context.setOffline(true);
+  await expect(page.getByText(/Mất kết nối/)).toBeVisible();
+  await options.first().click();
+  await expect(page.getByRole("button", { name: "Thử lưu lại" })).toBeVisible();
+  expect(state.manual).toHaveLength(0);
+  await context.setOffline(false);
+  await page.reload();
+  await page.getByLabel("Ngôn ngữ luyện tập").selectOption(enId);
+  await expect(page.getByText("Tiếp tục phiên")).toHaveCount(0);
+  await page.getByLabel("Ngôn ngữ luyện tập").selectOption(jaId);
+  await page.getByText("Tiếp tục phiên").click();
+  await page.getByRole("button", { name: "Thử lưu lại" }).click();
+  await page.getByText("Câu tiếp theo").click();
+  await expect(page.getByText("Câu 2 / 2")).toBeVisible();
+  const order = await options.allTextContents();
+  await page.reload();
+  await page.getByText("Tiếp tục phiên").click();
+  await expect(page.getByText("Câu 2 / 2")).toBeVisible();
+  await expect(options).toHaveText(order);
+  expect(state.manual).toHaveLength(1);
 });

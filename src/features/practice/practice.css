@@ -165,3 +165,35 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+.practice-resume {
+  display: grid;
+  gap: 14px;
+}
+.practice button {
+  touch-action: manipulation;
+  scroll-margin-block: 90px;
+}
+.practice-turn,
+.practice-resume {
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+.practice-face,
+.practice-pair button {
+  word-break: break-word;
+  max-width: 100%;
+}
+@media (display-mode: standalone) {
+  .practice {
+    padding-inline: max(0px, env(safe-area-inset-left))
+      max(0px, env(safe-area-inset-right));
+  }
+}
+@media (max-height: 620px) {
+  .practice-face {
+    min-height: 140px;
+    gap: 12px;
+  }
+  .practice-turn {
+    gap: 12px;
+  }
+}

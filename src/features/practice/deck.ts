@@ -12,11 +12,14 @@ type Entry = Pick<
 >;
 export type Question = {
   item: KnowledgeItem;
-  card?: ReviewCard;
+  card?: Pick<
+    ReviewCard,
+    "id" | "revision" | "content_revision" | "suspended"
+  > & { state: number };
   options?: string[];
 };
-export function plan(
-  items: KnowledgeItem[],
+export function plan<T extends Pick<KnowledgeItem, "id" | "updated_at">>(
+  items: T[],
   cards: Entry[],
   queue: PracticeQueue,
   direction: ReviewDirection,
@@ -44,7 +47,7 @@ export function plan(
   ).length;
   const fresh = unseen.length + active.filter((c) => c.state === 0).length;
   // Let the server rank scheduled cards, including same-day relearning.
-  const ready: Question[] = [];
+  const ready: { item: T; card?: ReviewCard }[] = [];
   let remaining = queue.new_remaining;
   for (const card of queue.cards) {
     const item = byId.get(card.knowledge_item_id);

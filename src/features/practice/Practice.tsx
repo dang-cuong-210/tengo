@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Layers, ListChecks, ArrowRight, Target } from "lucide-react";
@@ -12,8 +12,14 @@ import { tagService } from "../../services/tags";
 import { collectionService } from "../../services/collections";
 import { categories, workspaceKinds, meaningPreview } from "../library/catalog";
 import { levelLabel } from "../library/levels";
+import {
+  inventory,
+  filteredIds,
+  quizItems,
+} from "../../services/practiceIndex";
 import { plan, quizPool } from "./deck";
 import { Round, type Run } from "./Round";
+import { read, restore, clear } from "./resume";
 import "./practice.css";
 
 export default function Practice() {
@@ -54,6 +60,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
               {languages.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name} · {l.native_name}
+                  {read(l) ? " · Đang dở" : ""}
                 </option>
               ))}
             </select>
@@ -73,22 +80,89 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
   );
 }
 async function load(id: string) {
-  const [queue, cards, items, tags, topics] = await Promise.all([
+  const [queue, { cards, items }, tags, topics] = await Promise.all([
     service.queue(id, 500),
-    allPages((offset) => service.cards(id, offset)),
-    allPages((offset) => knowledgeService.list(id, { limit: 100, offset })),
+    inventory(id),
     allPages((offset) => tagService.list(id, { limit: 100, offset })),
     allPages((offset) => collectionService.list(id, { limit: 100, offset })),
   ]);
   return {
     queue,
     cards,
-    items: items.filter((item) => meaningPreview(item).trim()),
+    items,
     levels: tags.filter((t) => levelLabel(t.name)),
     topics,
   };
 }
 function Setup({
+  language,
+  goal,
+  begin,
+}: {
+  language: Language;
+  goal?: number;
+  begin: (run: Run) => void;
+}) {
+  const [saved, setSaved] = useState(() => read(language));
+  const resume = useMutation({
+    mutationFn: () => restore(language, saved!),
+    networkMode: "always",
+    onSuccess: begin,
+  });
+  const close = useMutation({
+    mutationFn: async () => {
+      await service.start(language.id, saved!.id, saved!.mode);
+      await service.finish(language.id, saved!.id);
+      clear(language, saved!.id);
+    },
+    onSuccess: () => setSaved(undefined),
+  });
+  if (saved)
+    return (
+      <section className="card practice-resume">
+        <h2>Phiên đang dở · {language.name}</h2>
+        <p>
+          {saved.mode === "fsrs" ? "Flashcard" : "Trắc nghiệm"} · Câu{" "}
+          {saved.index + 1} / {saved.questions.length}
+        </p>
+        {saved.answer && !saved.confirmed && (
+          <p role="status">
+            Có câu trả lời chờ đồng bộ. Tiếp tục để kiểm tra và gửi lại.
+          </p>
+        )}
+        {resume.isError && (
+          <p role="alert">
+            {resume.error.message === "changed"
+              ? "Kiến thức đã thay đổi hoặc bị xóa. Hãy kết thúc phiên cũ."
+              : "Chưa thể tải lại phiên. Kiểm tra kết nối."}
+          </p>
+        )}
+        {close.isError && (
+          <p role="alert">Chưa kết thúc được phiên. Hãy thử lại khi có mạng.</p>
+        )}
+        <button
+          className="primary"
+          disabled={resume.isPending || close.isPending}
+          onClick={() => resume.mutate()}
+        >
+          Tiếp tục phiên
+        </button>
+        <button
+          disabled={resume.isPending || close.isPending}
+          onClick={() => {
+            if (
+              window.confirm("Kết thúc phiên? Câu chưa đồng bộ có thể bị mất.")
+            )
+              close.mutate();
+          }}
+        >
+          Kết thúc phiên cũ
+        </button>
+      </section>
+    );
+  return <Dashboard language={language} goal={goal} begin={begin} />;
+}
+function Dashboard({
   language,
   goal,
   begin,
@@ -117,19 +191,35 @@ function Setup({
     queryKey: [...key, topic, level],
     enabled: filtering,
     staleTime: 0,
-    queryFn: async () =>
-      new Set(
-        (
-          await allPages((offset) =>
-            knowledgeService.list(id, {
-              limit: 100,
-              offset,
-              collectionId: topic || undefined,
-              tagIds: level ? [level] : [],
-            }),
-          )
-        ).map((item) => item.id),
+    queryFn: () => filteredIds(id, topic, level),
+  });
+  const quiz = useQuery({
+    queryKey: [...key, "quiz"],
+    enabled: mode === "manual",
+    queryFn: () => quizItems(id),
+  });
+  const pool = useMemo(
+    () =>
+      quizPool(
+        (quiz.data ?? []).filter((item) => meaningPreview(item).trim()),
+        direction,
       ),
+    [quiz.data, direction],
+  );
+  const prepare = useMutation({
+    mutationFn: async (ready: ReturnType<typeof plan>["ready"]) => {
+      const rows = await knowledgeService.getMany(
+        id,
+        ready.map((q) => q.item.id),
+      );
+      const lookup = new Map(rows.map((i) => [i.id, i]));
+      return ready.map((q) => {
+        const item = lookup.get(q.item.id);
+        if (!item || item.updated_at !== q.item.updated_at)
+          throw new Error("changed");
+        return { ...q, item };
+      });
+    },
   });
   const sync = useMutation({
     mutationFn: async (rows: { id: string; revision: string }[]) => {
@@ -140,7 +230,11 @@ function Setup({
       await data.refetch();
     },
   });
-  if (data.isError || (filtered.isError && filtering))
+  if (
+    (mode === "manual" && quiz.isError) ||
+    data.isError ||
+    (filtered.isError && filtering)
+  )
     return (
       <div role="alert" className="card">
         Không thể tải dữ liệu luyện tập.{" "}
@@ -148,6 +242,7 @@ function Setup({
           onClick={() => {
             void data.refetch();
             if (filtering) void filtered.refetch();
+            if (mode === "manual") void quiz.refetch();
           }}
         >
           Thử lại
@@ -171,16 +266,22 @@ function Setup({
       (!filtering || filtered.data?.has(item.id)),
   );
   const dashboard = plan(items, cards, queue, direction);
-  const deck = plan(matches, cards, queue, direction);
+  const deck =
+    !kind && !filtering ? dashboard : plan(matches, cards, queue, direction);
   const flash = mode === "fsrs";
-  const pool = quizPool(items, direction);
+  const ids = new Set(matches.map((i) => i.id));
+  const candidates = flash
+    ? []
+    : (quiz.data ?? []).filter((i) => ids.has(i.id) && pool.available(i));
   const count = Number(size);
-  const available = flash
-    ? deck.ready.length
-    : matches.filter(pool.available).length;
+  const available = flash ? deck.ready.length : candidates.length;
   const total = Math.min(count, available);
   const loading =
-    (filtering && filtered.isFetching) || data.isFetching || sync.isPending;
+    prepare.isPending ||
+    (!flash && quiz.isFetching) ||
+    (filtering && filtered.isFetching) ||
+    data.isFetching ||
+    sync.isPending;
   const reviewed =
     goal === undefined ? 0 : Math.max(0, goal - queue.review_remaining);
   return (
@@ -229,21 +330,39 @@ function Setup({
       ) : (
         <form
           className="card practice-form"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (loading || !total) return;
-            begin({
-              id: crypto.randomUUID(),
-              language,
-              mode,
-              direction,
-              questions: flash
-                ? deck.ready.slice(0, total)
-                : pool.build(matches, total),
-            });
+            const questions = flash
+              ? await prepare
+                  .mutateAsync(deck.ready.slice(0, total))
+                  .catch(() => null)
+              : pool.build(candidates, total);
+            if (questions?.length)
+              begin({
+                id: crypto.randomUUID(),
+                language,
+                mode,
+                direction,
+                questions,
+              });
           }}
         >
           <h2>Phiên luyện tập</h2>
+          {prepare.isError && (
+            <p role="alert">
+              Không thể tải thẻ. Kiểm tra kết nối và{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  prepare.reset();
+                  void data.refetch();
+                }}
+              >
+                Tải lại
+              </button>
+            </p>
+          )}
           <div className="practice-pair">
             <button
               type="button"

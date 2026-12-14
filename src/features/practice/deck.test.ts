@@ -78,3 +78,35 @@ test("quiz excludes alternative correct meanings and normalized duplicates", () 
     false,
   );
 });
+test("saved progress belongs to one account and workspace only", async () => {
+  const { initial, read, write, clear } = await import("./resume");
+  const language = {
+    user_id: newCard.user_id,
+    id: newCard.language_id,
+    name: "Japanese",
+    language_code: "ja",
+    native_name: "日本語",
+    icon: null,
+    proficiency_level: null,
+    sort_order: 1,
+    is_archived: false,
+  };
+  const snap = initial({
+    id: crypto.randomUUID(),
+    mode: "fsrs",
+    language,
+    direction: "forward",
+    questions: [
+      {
+        item: { ...items[0], id: crypto.randomUUID(), notes: "private notes" },
+      },
+    ],
+  });
+  expect(write(language, snap)).toBe(true);
+  expect(read(language)).toEqual(snap);
+  expect(JSON.stringify(snap)).not.toContain("private notes");
+  expect(read({ ...language, user_id: crypto.randomUUID() })).toBeUndefined();
+  expect(read({ ...language, id: crypto.randomUUID() })).toBeUndefined();
+  clear(language, snap.id);
+  expect(read(language)).toBeUndefined();
+});
