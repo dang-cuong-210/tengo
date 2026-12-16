@@ -1,3 +1,4 @@
+import { SpeakButton } from "../speech/SpeakButton";
 import { BookOpen, ArrowLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
@@ -91,7 +92,7 @@ export function KnowledgeList({
         const meta = categories[item.kind],
           secondary = reading(item);
         return (
-          <li key={item.id}>
+          <li key={item.id} className="knowledge-list-entry">
             <Link
               className="knowledge-row"
               to={`/library/items/${item.id}`}
@@ -129,6 +130,12 @@ export function KnowledgeList({
                 aria-hidden="true"
               />
             </Link>
+            <SpeakButton
+              text={item.title}
+              languageCode={languageCode}
+              label={`Nghe phát âm: ${item.title}`}
+              compact
+            />
           </li>
         );
       })}

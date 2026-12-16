@@ -1,3 +1,4 @@
+import { speechFixture, speechCalls } from "./speechFixture";
 import { test, expect, type Page } from "@playwright/test";
 import { organizationFixture } from "./organizationFixture";
 import { jaId, enId } from "./fixture";
@@ -234,4 +235,29 @@ test("offline quiz, workspace isolation, retry and restored progress", async ({
   await expect(page.getByText("Câu 2 / 2")).toBeVisible();
   await expect(options).toHaveText(order);
   expect(state.manual).toHaveLength(1);
+});
+
+test("pronunciation does not reveal reverse flashcard or mutate FSRS", async ({
+  page,
+}) => {
+  await speechFixture(page);
+  const state = await setup(page);
+  await page.getByLabel("Chiều thẻ").selectOption("reverse");
+  await page.getByLabel("Số câu").fill("1");
+  await page.getByRole("button", { name: /Bắt đầu/ }).click();
+  const face = page.locator(".practice-face");
+  await expect(face).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nghe phát âm" })).toHaveCount(
+    0,
+  );
+  await face.click();
+  const target = await face.locator("strong").innerText();
+  await page.getByRole("button", { name: "Nghe phát âm" }).click();
+  expect((await speechCalls(page)).at(-1)?.text).toBe(target);
+  expect(state.commands).toEqual(["start"]);
+  expect(state.reviews).toHaveLength(0);
+  await face.click();
+  await expect(page.getByRole("button", { name: "Dừng phát âm" })).toHaveCount(
+    0,
+  );
 });

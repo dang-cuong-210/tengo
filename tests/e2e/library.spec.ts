@@ -1,3 +1,4 @@
+import { speechFixture, speechCalls } from "./speechFixture";
 import { test, expect, type Page } from "@playwright/test";
 import { fixture, uid, jaId, enId } from "./fixture";
 import type { KnowledgeInput } from "../../src/lib/validation/knowledge";
@@ -414,4 +415,48 @@ test("empty library and collections render the correct states", async ({
   await expect(
     page.getByRole("heading", { name: "Chưa có bộ sưu tập" }),
   ).toBeVisible();
+});
+
+test("pronunciation on mobile and desktop: list, detail, examples, settings", async ({
+  page,
+}) => {
+  await speechFixture(page);
+  await libraryFixture(page);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/library/category/vocabulary");
+    await page.getByRole("button", { name: "Nghe phát âm: 木漏れ日" }).click();
+    expect(await speechCalls(page)).toEqual([
+      { text: "木漏れ日", lang: "ja-JP", rate: 1, voice: "ja-a" },
+    ]);
+    await page.getByRole("button", { name: "Dừng phát âm" }).click();
+    await page.locator(".knowledge-row").click();
+    await page.getByRole("button", { name: "Nghe ví dụ 1" }).click();
+    expect((await speechCalls(page)).at(-1)?.text).toBe("木漏れ日が美しい。");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.goto("/settings");
+  await page.getByLabel("Giọng đọc").selectOption("ja-b");
+  await page.getByLabel("Tốc độ phát âm").selectOption("0.75");
+  await page.getByRole("button", { name: "Nghe thử" }).click();
+  expect((await speechCalls(page)).at(-1)).toEqual({
+    text: "日本語",
+    lang: "ja-JP",
+    rate: 0.75,
+    voice: "ja-b",
+  });
+  await page.reload();
+  await expect(page.getByLabel("Tốc độ phát âm")).toHaveValue("0.75");
+  await page.getByLabel("Ngôn ngữ phát âm").selectOption(enId);
+  await page.getByRole("button", { name: "Nghe thử" }).click();
+  expect((await speechCalls(page)).at(-1)).toEqual({
+    text: "English",
+    lang: "en-US",
+    rate: 0.75,
+    voice: "en-a",
+  });
 });

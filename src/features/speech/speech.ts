@@ -1,0 +1,85 @@
+// Preferences belong to this browser because voice identifiers vary by device.
+const storageKey = "tengo.speech.v1";
+export type SpeechPreferences = {
+  rate: number;
+  voices: Record<string, string>;
+};
+export const rates = [0.5, 0.75, 1, 1.25, 1.5];
+let volatile: SpeechPreferences | undefined;
+
+export function locale(code: string): string {
+  try {
+    return Intl.getCanonicalLocales(code)[0] ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function matchingVoices(code: string, voices: SpeechSynthesisVoice[]) {
+  try {
+    const requested = new Intl.Locale(code);
+    const expanded = requested.maximize();
+    return voices
+      .filter((voice) => {
+        try {
+          const actual = new Intl.Locale(voice.lang);
+          return (
+            actual.language === requested.language &&
+            (!(requested.script || requested.region) ||
+              actual.maximize().script === expanded.script)
+          );
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => {
+        const rank = (v: SpeechSynthesisVoice) =>
+          Number(locale(v.lang) === locale(code)) * 8 +
+          Number(
+            new Intl.Locale(v.lang).maximize().region === expanded.region,
+          ) *
+            4 +
+          Number(v.localService) * 2 +
+          Number(v.default);
+        return rank(b) - rank(a);
+      });
+  } catch {
+    return [];
+  }
+}
+
+export function preferences(): SpeechPreferences {
+  if (volatile) return volatile;
+  try {
+    const value = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+    return {
+      rate: rates.includes(value.rate) ? value.rate : 1,
+      voices:
+        value.voices &&
+        typeof value.voices === "object" &&
+        !Array.isArray(value.voices)
+          ? value.voices
+          : {},
+    };
+  } catch {
+    return { rate: 1, voices: {} };
+  }
+}
+
+export function savePreferences(value: SpeechPreferences): boolean {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(value));
+    volatile = undefined;
+    return true;
+  } catch {
+    volatile = value;
+    return false;
+  }
+}
+
+export function synthesizer(): SpeechSynthesis | undefined {
+  return typeof window !== "undefined" &&
+    typeof window.SpeechSynthesisUtterance === "function"
+    ? window.speechSynthesis
+    : undefined;
+}

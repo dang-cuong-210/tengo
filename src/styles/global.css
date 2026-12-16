@@ -1839,3 +1839,54 @@ code {
   overflow-y: auto;
   font-size: 14px;
 }
+
+/* Pronunciation controls stay separate from links and flashcard buttons. */
+.speech-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.speech-line > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.speech-control {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.speech-control.compact .speech-button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.speech-button[aria-pressed="true"] {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.speech-error {
+  color: var(--error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.knowledge-list-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.knowledge-list-entry > .knowledge-row {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.knowledge-list-entry > .speech-control {
+  margin: 8px 12px 8px 0;
+  max-width: 110px;
+}
+.detail-examples .speech-translation {
+  color: var(--muted);
+  font-size: 13px;
+}

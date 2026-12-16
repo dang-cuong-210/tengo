@@ -1,3 +1,4 @@
+import { SpeakButton } from "../speech/SpeakButton";
 import { ItemRelationships } from "./ItemRelationships";
 import { useQuery } from "@tanstack/react-query";
 import { levelLabel } from "./levels";
@@ -84,7 +85,14 @@ export default function KnowledgeDetail() {
           <p className="library-eyebrow">
             {meta.label} · {language.name}
           </p>
-          <h1 lang={language.language_code}>{item.title}</h1>
+          <div className="speech-line">
+            <h1 lang={language.language_code}>{item.title}</h1>
+            <SpeakButton
+              text={item.title}
+              languageCode={language.language_code}
+              compact
+            />
+          </div>
           {pronunciation && (
             <p className="detail-reading" lang={language.language_code}>
               {pronunciation}
@@ -250,8 +258,18 @@ function Attributes({
           <ol className="detail-examples">
             {examples.map((example, index) => (
               <li key={index}>
-                <p lang={languageCode}>{example.text}</p>
-                {example.translation && <p>{example.translation}</p>}
+                <div className="speech-line">
+                  <p lang={languageCode}>{example.text}</p>
+                  <SpeakButton
+                    text={example.text}
+                    languageCode={languageCode}
+                    label={`Nghe ví dụ ${index + 1}`}
+                    compact
+                  />
+                </div>
+                {example.translation && (
+                  <p className="speech-translation">{example.translation}</p>
+                )}
               </li>
             ))}
           </ol>

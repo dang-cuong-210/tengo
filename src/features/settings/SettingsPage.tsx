@@ -1,3 +1,4 @@
+import { SpeechSettings } from "../speech/SpeechSettings";
 import { Link } from "react-router-dom";
 import { Languages, UserRound, ArrowUpRight } from "lucide-react";
 import { Form } from "../../components/ui/Form";
@@ -45,6 +46,10 @@ export function SettingsPage() {
             <p className="muted">Cài đặt được đồng bộ với tài khoản.</p>
           </Form>
         </section>
+        <SpeechSettings
+          languages={data?.languages ?? []}
+          activeId={data?.settings.active_language_id}
+        />
         <section className="card stack">
           <h2>Sắp ra mắt</h2>
           {["FSRS", "AI configuration", "Notifications", "Import / Export"].map(

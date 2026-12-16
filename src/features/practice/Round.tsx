@@ -1,3 +1,4 @@
+import { SpeakButton } from "../speech/SpeakButton";
 import { useState, useRef, useEffect } from "react";
 import {
   clear,
@@ -360,6 +361,16 @@ function Turn({
             </p>
           )}
         </>
+      )}
+      {(options
+        ? run.direction === "forward" || done
+        : run.direction === "forward"
+          ? !flipped
+          : flipped) && (
+        <SpeakButton
+          text={item.title}
+          languageCode={run.language.language_code}
+        />
       )}
       {busy && <p role="status">Đang lưu…</p>}
       {selection && !done && !busy && (
