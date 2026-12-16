@@ -10,6 +10,8 @@ let volatile: SpeechPreferences | undefined;
 export function locale(code: string): string {
   try {
     const trimmed = code.trim();
+    // Accept common OS locale spellings (zh_CN, zh_Hans), not arbitrary
+    // underscore-separated identifiers.
     const normalized =
       /^[a-z]{2,3}_(?:[a-z]{2}|[0-9]{3}|Hans|Hant)(?:_(?:[a-z]{2}|[0-9]{3}))?$/i.test(
         trimmed,
@@ -22,12 +24,11 @@ export function locale(code: string): string {
   }
 }
 
-// Legacy workspace language code "cn" is not a Chinese BCP-47 language tag.
-// Prefer Taiwanese Mandarin for this workspace; explicit Chinese locales stay intact.
+// WebKit can omit downloaded voices. Ask the engine itself for Mandarin
+// when no compatible voice is exposed; preserve explicit scripts/regions.
 export function speechLocale(code: string): string {
   const canonical = locale(code);
   if (!canonical) return "";
-  if (canonical === "cn") return "zh-TW";
   const lang = canonical.replace(/^cmn(?=-|$)/, "zh");
   if (lang === "zh" || lang === "zh-Hans") return "zh-CN";
   if (lang === "zh-Hant") return "zh-TW";
