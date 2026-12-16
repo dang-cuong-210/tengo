@@ -9,7 +9,16 @@ let volatile: SpeechPreferences | undefined;
 
 export function locale(code: string): string {
   try {
-    return Intl.getCanonicalLocales(code.trim().replace(/_/g, "-"))[0] ?? "";
+    const trimmed = code.trim();
+    // Accept common OS locale spellings (zh_CN, zh_Hans), not arbitrary
+    // underscore-separated identifiers.
+    const normalized =
+      /^[a-z]{2,3}_(?:[a-z]{2}|[0-9]{3}|Hans|Hant)(?:_(?:[a-z]{2}|[0-9]{3}))?$/i.test(
+        trimmed,
+      )
+        ? trimmed.replace(/_/g, "-")
+        : trimmed;
+    return Intl.getCanonicalLocales(normalized)[0] ?? "";
   } catch {
     return "";
   }
