@@ -9,20 +9,31 @@ let volatile: SpeechPreferences | undefined;
 
 export function locale(code: string): string {
   try {
-    return Intl.getCanonicalLocales(code)[0] ?? "";
+    return Intl.getCanonicalLocales(code.trim().replace(/_/g, "-"))[0] ?? "";
   } catch {
     return "";
   }
 }
 
+// WebKit can omit downloaded voices. Ask the engine itself for Mandarin
+// when no compatible voice is exposed; preserve explicit scripts/regions.
+export function speechLocale(code: string): string {
+  const canonical = locale(code);
+  if (!canonical) return "";
+  const lang = canonical.replace(/^cmn(?=-|$)/, "zh");
+  if (lang === "zh" || lang === "zh-Hans") return "zh-CN";
+  if (lang === "zh-Hant") return "zh-TW";
+  return lang;
+}
+
 export function matchingVoices(code: string, voices: SpeechSynthesisVoice[]) {
   try {
-    const requested = new Intl.Locale(code);
+    const requested = new Intl.Locale(speechLocale(code));
     const expanded = requested.maximize();
     return voices
       .filter((voice) => {
         try {
-          const actual = new Intl.Locale(voice.lang);
+          const actual = new Intl.Locale(speechLocale(voice.lang));
           return (
             actual.language === requested.language &&
             (!(requested.script || requested.region) ||
@@ -34,9 +45,10 @@ export function matchingVoices(code: string, voices: SpeechSynthesisVoice[]) {
       })
       .sort((a, b) => {
         const rank = (v: SpeechSynthesisVoice) =>
-          Number(locale(v.lang) === locale(code)) * 8 +
+          Number(speechLocale(v.lang) === speechLocale(code)) * 8 +
           Number(
-            new Intl.Locale(v.lang).maximize().region === expanded.region,
+            new Intl.Locale(speechLocale(v.lang)).maximize().region ===
+              expanded.region,
           ) *
             4 +
           Number(v.localService) * 2 +

@@ -460,3 +460,49 @@ test("pronunciation on mobile and desktop: list, detail, examples, settings", as
     voice: "en-a",
   });
 });
+
+test("Mandarin fallback works in list, detail, examples and settings with no Chinese voice listed", async ({
+  page,
+}) => {
+  await speechFixture(page);
+  const data = await libraryFixture(page, {
+    detail: {
+      kind: "vocabulary",
+      title: "你好",
+      meaning: "Xin chào",
+      attributes: {
+        reading: "nǐ hǎo",
+        examples: [{ text: "你好，朋友。", translation: "Chào bạn." }],
+      },
+    },
+  });
+  Object.assign(data.languages[0], {
+    language_code: "zh",
+    name: "Chinese",
+    native_name: "中文",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/library/category/vocabulary");
+  await page.getByRole("button", { name: "Nghe phát âm: 你好" }).click();
+  expect((await speechCalls(page)).at(-1)).toMatchObject({
+    text: "你好",
+    lang: "zh-CN",
+    rate: 1,
+  });
+  expect((await speechCalls(page)).at(-1)?.voice).toBeUndefined();
+  await page.locator(".knowledge-row").click();
+  await page.getByRole("button", { name: "Nghe ví dụ 1" }).click();
+  expect((await speechCalls(page)).at(-1)).toMatchObject({
+    text: "你好，朋友。",
+    lang: "zh-CN",
+  });
+  await page.goto("/settings");
+  await expect(
+    page.getByText(/Tengo vẫn có thể thử giọng hệ thống/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Nghe thử" }).click();
+  expect((await speechCalls(page)).at(-1)).toMatchObject({
+    text: "你好，今天学习中文。",
+    lang: "zh-CN",
+  });
+});

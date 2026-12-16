@@ -8,6 +8,7 @@ import {
   rates,
   savePreferences,
   synthesizer,
+  speechLocale,
   type SpeechPreferences,
 } from "./speech";
 
@@ -35,8 +36,14 @@ export function SpeechSettings({
     if (!api) return;
     const update = () => setVoices(api.getVoices());
     api.addEventListener("voiceschanged", update);
+    window.addEventListener("focus", update);
+    document.addEventListener("visibilitychange", update);
     update();
-    return () => api.removeEventListener("voiceschanged", update);
+    return () => {
+      api.removeEventListener("voiceschanged", update);
+      window.removeEventListener("focus", update);
+      document.removeEventListener("visibilitychange", update);
+    };
   }, [api]);
   function save(value: SpeechPreferences) {
     setSettings(value);
@@ -86,8 +93,8 @@ export function SpeechSettings({
           </label>
           {!matches.length && (
             <p className="muted">
-              Chưa tìm thấy giọng phù hợp. Hãy kiểm tra giọng đọc trong cài đặt
-              thiết bị.
+              Trình duyệt chưa liệt kê giọng phù hợp. Tengo vẫn có thể thử giọng
+              hệ thống ({speechLocale(code) || "tự động"}).
             </p>
           )}
           <label>
@@ -108,7 +115,11 @@ export function SpeechSettings({
           {language && (
             <SpeakButton
               key={language.id}
-              text={language.native_name}
+              text={
+                speechLocale(code).startsWith("zh")
+                  ? "你好，今天学习中文。"
+                  : language.native_name
+              }
               languageCode={code}
               label="Nghe thử"
             />

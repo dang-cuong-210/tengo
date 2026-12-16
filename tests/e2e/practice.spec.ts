@@ -2,8 +2,14 @@ import { speechFixture, speechCalls } from "./speechFixture";
 import { test, expect, type Page } from "@playwright/test";
 import { organizationFixture } from "./organizationFixture";
 import { jaId, enId } from "./fixture";
-async function setup(page: Page, scheduled = false) {
-  const { tables, first } = await organizationFixture(page);
+async function setup(page: Page, scheduled = false, mandarin = false) {
+  const { tables, first, languages } = await organizationFixture(page);
+  if (mandarin)
+    Object.assign(languages[0], {
+      language_code: "zh",
+      name: "Chinese",
+      native_name: "中文",
+    });
   tables.knowledge_items.push({
     ...first,
     id: crypto.randomUUID(),
@@ -260,4 +266,21 @@ test("pronunciation does not reveal reverse flashcard or mutate FSRS", async ({
   await expect(page.getByRole("button", { name: "Dừng phát âm" })).toHaveCount(
     0,
   );
+});
+
+test("Mandarin practice fallback does not submit a review", async ({
+  page,
+}) => {
+  await speechFixture(page);
+  const state = await setup(page, false, true);
+  await page.getByLabel("Số câu").fill("1");
+  await page.getByRole("button", { name: /Bắt đầu/ }).click();
+  const target = await page.locator(".practice-face strong").innerText();
+  await page.getByRole("button", { name: "Nghe phát âm" }).click();
+  expect((await speechCalls(page)).at(-1)).toMatchObject({
+    text: target,
+    lang: "zh-CN",
+  });
+  expect(state.commands).toEqual(["start"]);
+  expect(state.reviews).toHaveLength(0);
 });

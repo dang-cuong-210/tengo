@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Volume2, Square } from "lucide-react";
-import { locale, matchingVoices, preferences, synthesizer } from "./speech";
+import {
+  locale,
+  matchingVoices,
+  preferences,
+  speechLocale,
+  synthesizer,
+} from "./speech";
 
 // The browser has a single speech queue. A new button cancels the previous
 // utterance; stale events cannot reset a newer button.
@@ -47,20 +53,19 @@ function SpeechControl({
     if (!api || !lang || !text.trim()) return;
     setError("");
     const wasPlaying = !!own.current && active?.utterance === own.current;
+    // Cancel only an existing queue; avoid a needless cancel before a fresh
+    // user-initiated utterance on Safari.
+    const hadActive = !!active;
     active?.stop();
-    api.cancel();
+    if (hadActive || api.speaking || api.pending) api.cancel();
     if (wasPlaying) return;
     const { rate, voices } = preferences();
     const available = api.getVoices();
     const matches = matchingVoices(lang, available);
-    if (available.length && !matches.length) {
-      setError("Chưa có giọng đọc cho ngôn ngữ này trên thiết bị.");
-      return;
-    }
     const voice =
       matches.find((v) => v.voiceURI === voices[lang]) ?? matches[0];
     const utterance = new SpeechSynthesisUtterance(text.trim());
-    utterance.lang = voice?.lang ?? lang;
+    utterance.lang = voice ? speechLocale(voice.lang) : speechLocale(lang);
     utterance.rate = rate;
     if (voice) utterance.voice = voice;
     own.current = utterance;
@@ -77,7 +82,9 @@ function SpeechControl({
       stop();
       if (!["canceled", "interrupted"].includes(event.error))
         setError(
-          "Không thể phát âm. Hãy kiểm tra giọng đọc trên thiết bị và thử lại.",
+          ["language-unavailable", "voice-unavailable"].includes(event.error)
+            ? "Thiết bị chưa cung cấp giọng đọc phù hợp. Hãy thử mở lại Safari hoặc kiểm tra giọng hệ thống."
+            : "Không thể phát âm. Hãy kiểm tra giọng đọc trên thiết bị và thử lại.",
         );
     };
     setPlaying(true);

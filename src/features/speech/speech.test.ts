@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { locale, matchingVoices, preferences, savePreferences } from "./speech";
+import {
+  locale,
+  matchingVoices,
+  preferences,
+  savePreferences,
+  speechLocale,
+} from "./speech";
 
 function voice(
   lang: string,
@@ -49,4 +55,22 @@ describe("speech preferences and language matching", () => {
     expect(preferences()).toEqual({ rate: 1, voices: {} });
     localStorage.clear();
   });
+});
+
+it("normalizes Mandarin aliases without overriding explicit traditional locales", () => {
+  expect(speechLocale("zh")).toBe("zh-CN");
+  expect(speechLocale("zh_Hans")).toBe("zh-CN");
+  expect(speechLocale("cmn")).toBe("zh-CN");
+  expect(speechLocale("zh-Hant")).toBe("zh-TW");
+  expect(speechLocale("zh-HK")).toBe("zh-HK");
+  expect(speechLocale("ja")).toBe("ja");
+  expect(
+    matchingVoices("zh", [
+      voice("ja-JP"),
+      voice("zh-TW"),
+      voice("cmn-CN"),
+      voice("zh_CN"),
+    ]).map((v) => v.lang),
+  ).toEqual(["cmn-CN", "zh_CN"]);
+  expect(matchingVoices("zh-CN", [voice("ja-JP"), voice("en-US")])).toEqual([]);
 });
