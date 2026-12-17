@@ -15,6 +15,7 @@ describe("URL library filters", () => {
       tagIds: [id],
       collectionId: id,
       sort: "oldest",
+      memorized: false,
     });
   });
   it("ignores forged kind, sort and relationship IDs", () => {
@@ -28,6 +29,7 @@ describe("URL library filters", () => {
       tagIds: [],
       collectionId: undefined,
       sort: "newest",
+      memorized: false,
     });
   });
   it("bounds untrusted query text and tag count", () => {
