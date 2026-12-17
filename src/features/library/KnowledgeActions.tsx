@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, CheckCircle2, RotateCcw } from "lucide-react";
 import type { KnowledgeItem } from "../../types/knowledge";
 import { knowledgeService } from "../../services/knowledge";
 import { useLibraryContext } from "./LibraryLayout";
@@ -42,8 +42,20 @@ export function KnowledgeActions({ item }: { item: KnowledgeItem }) {
       if (mounted.current) setError(failure);
     },
   });
+  const memorize = useMutation({
+    mutationFn: () => knowledgeService.setMemorized(workspaceId, item.id, !item.memorized_at),
+    onSuccess: () => {
+      void cache.invalidateQueries({ queryKey: ["library", userId, workspaceId] });
+      void cache.invalidateQueries({ queryKey: ["practice", userId, workspaceId] });
+    },
+  });
   return (
     <div className="knowledge-actions">
+      <button type="button" disabled={memorize.isPending} onClick={() => memorize.mutate()}>
+        {item.memorized_at ? <RotateCcw size={16} /> : <CheckCircle2 size={16} />}
+        {memorize.isPending ? "Đang lưu…" : item.memorized_at ? "Học lại" : "Đã nhớ"}
+      </button>
+      {memorize.isError && <p role="alert">Không thể cập nhật trạng thái. Vui lòng thử lại.</p>}
       <Link className="button" to={`/library/items/${item.id}/edit`}>
         <Pencil size={16} aria-hidden="true" />
         Chỉnh sửa

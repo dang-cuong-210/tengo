@@ -18,6 +18,7 @@ export function readFilters(params: URLSearchParams) {
     collectionId: libraryIdSchema.safeParse(params.get("collection")).success
       ? params.get("collection")!
       : undefined,
+    memorized: params.get("memorized") === "1",
     sort: sort === "oldest" || sort === "updated" ? sort : "newest",
   };
 }

@@ -34,6 +34,7 @@ export function KnowledgeResults({
       filters.tagIds,
       filters.collectionId,
       filters.sort,
+      filters.memorized,
     ],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
@@ -45,6 +46,7 @@ export function KnowledgeResults({
         ascending: filters.sort === "oldest",
         tagIds: filters.tagIds,
         collectionId: filters.collectionId,
+        memorized: filters.memorized,
         limit: 30,
         offset: pageParam,
       }),

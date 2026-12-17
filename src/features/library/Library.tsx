@@ -1,7 +1,7 @@
 import { levelLabel } from "./levels";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, FolderOpen, ArrowUpRight } from "lucide-react";
+import { Plus, FolderOpen, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { libraryService } from "../../services/library";
 import { useLibraryContext } from "./LibraryLayout";
 import { categories, workspaceKinds } from "./catalog";
@@ -36,12 +36,14 @@ export default function Library() {
           </Link>
         </div>
       </header>
+      <div className="metadata-actions"><Link className="button" to="/library?memorized=1"><CheckCircle2 size={17} /> Đã nhớ</Link></div>
       <LibraryFilters />
       {filters.search ||
       filters.kind ||
       filters.tagIds.length ||
       filters.collectionId ||
-      filters.sort !== "newest" ? (
+      filters.sort !== "newest" ||
+      filters.memorized ? (
         <KnowledgeResults />
       ) : (
         <LibraryHome

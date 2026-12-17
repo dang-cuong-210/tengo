@@ -34,6 +34,7 @@ export async function inventory(workspace: string) {
         .select("id,kind,updated_at", start ? {} : { count: "exact" })
         .eq("user_id", userId)
         .eq("language_id", languageId)
+        .is("memorized_at", null)
         .is("deleted_at", null)
         .order("created_at", { ascending: false })
         .order("id")
@@ -72,6 +73,7 @@ export async function filteredIds(
       .select(columns.join(","), start ? {} : { count: "exact" })
       .eq("user_id", userId)
       .eq("language_id", languageId)
+      .is("memorized_at", null)
       .is("deleted_at", null);
     if (topic)
       query = query
@@ -98,6 +100,7 @@ export async function quizItems(workspace: string) {
       .select("*", start ? {} : { count: "exact" })
       .eq("user_id", userId)
       .eq("language_id", languageId)
+      .is("memorized_at", null)
       .is("deleted_at", null)
       .order("id")
       .range(start, start + size - 1),

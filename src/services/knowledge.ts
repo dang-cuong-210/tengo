@@ -27,6 +27,7 @@ export const knowledgeService = {
           .eq("user_id", userId)
           .eq("language_id", languageId)
           .eq("kind", kind)
+          .is("memorized_at", null)
           .is("deleted_at", null);
         if (error) throw error;
         if (count === null) throw new Error("Knowledge count unavailable");
@@ -48,6 +49,19 @@ export const knowledgeService = {
         .in("id", itemIds)
         .is("deleted_at", null),
     ).map(knowledgeRecord);
+  },
+  async setMemorized(workspaceId: string, id: string, memorized: boolean) {
+    const itemId = libraryIdSchema.parse(id);
+    const { client, userId, languageId } = await libraryScope(workspaceId);
+    return knowledgeRecord(result(await client
+      .from("knowledge_items")
+      .update({ memorized_at: memorized ? new Date().toISOString() : null })
+      .eq("user_id", userId)
+      .eq("language_id", languageId)
+      .eq("id", itemId)
+      .is("deleted_at", null)
+      .select()
+      .single()));
   },
   async create(workspaceId: string, input: KnowledgeInput) {
     const payload = knowledgeInputSchema.parse(input);
@@ -121,6 +135,8 @@ export const knowledgeService = {
         .eq("filter_collection.language_id", languageId)
         .is("filter_collection.deleted_at", null);
     if (!includeDeleted) query = query.is("deleted_at", null);
+    if (options.memorized === true) query = query.not("memorized_at", "is", null);
+    else query = query.is("memorized_at", null);
     if (kind) query = query.eq("kind", kind);
     if (search && searchMode === "contains")
       query = query.or(librarySearchFilter(search));

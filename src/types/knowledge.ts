@@ -17,9 +17,10 @@ export interface KnowledgeItemRow extends LibraryRecord {
   attributes: Json;
   normalized_title: string;
   search_vector: string;
+  memorized_at: string | null;
 }
 export type KnowledgeItem = LibraryRecord &
-  ValidKnowledgeInput & { normalized_title: string; search_vector: string };
+  ValidKnowledgeInput & { normalized_title: string; search_vector: string; memorized_at: string | null };
 export interface Tag extends LibraryRecord {
   name: string;
   color: string | null;
