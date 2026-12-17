@@ -40,6 +40,7 @@ export async function editorFixture(
       ).toISOString(),
       updated_at: new Date().toISOString(),
       deleted_at: null,
+    memorized_at: null,
       normalized_title: canonical(parsed.title),
       search_vector: "",
     };
