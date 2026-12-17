@@ -1,4 +1,5 @@
 import { levelName, levelLabel } from "./levels";
+import { ClassificationPresets } from "./ClassificationPresets";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -257,6 +258,15 @@ export default function MetadataManager({
           )}
         </div>
       </form>
+      {(levels || topics) && query.isSuccess && (
+        <ClassificationPresets
+          type={levels ? "levels" : "topics"}
+          languageCode={scope.language.language_code}
+          workspaceId={scope.workspaceId}
+          userId={scope.userId}
+          existing={(levels ? query.data.tags : query.data.collections).map((row) => row.name)}
+        />
+      )}
       {query.isPending ? (
         <LibraryLoading />
       ) : query.isError ? (
