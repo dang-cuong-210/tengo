@@ -73,7 +73,7 @@ export const libraryService = {
       workspaceId,
       links.map((link) => link.knowledge_item_id),
     );
-    const lookup = new Map(items.map((item) => [item.id, item]));
+    const lookup = new Map(items.filter((item) => !item.memorized_at).map((item) => [item.id, item]));
     return {
       items: links.flatMap((link) => {
         const item = lookup.get(link.knowledge_item_id);

@@ -1,3 +1,4 @@
+import { MemorizeButton } from "./MemorizeButton";
 import { SpeakButton } from "../speech/SpeakButton";
 import { BookOpen, ArrowLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -136,6 +137,7 @@ export function KnowledgeList({
               label={`Nghe phát âm: ${item.title}`}
               compact
             />
+            <MemorizeButton item={item} compact />
           </li>
         );
       })}

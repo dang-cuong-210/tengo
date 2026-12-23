@@ -26,8 +26,8 @@ export default function Library() {
           <p className="library-eyebrow">
             {language.native_name} / KHÔNG GIAN HỌC
           </p>
-          <h1>Thư viện</h1>
-          <p>Gìn giữ từng điều bạn học được.</p>
+          <h1>{filters.memorized ? "Đã nhớ" : "Thư viện"}</h1>
+          <p>{filters.memorized ? "Kiến thức đã nhớ. Nhấn Học lại để đưa về thư viện." : "Gìn giữ từng điều bạn học được."}</p>
         </div>
         <div className="library-add">
           <Link className="button primary" to="/library/new">
@@ -36,7 +36,7 @@ export default function Library() {
           </Link>
         </div>
       </header>
-      <div className="metadata-actions"><Link className="button" to="/library?memorized=1"><CheckCircle2 size={17} /> Đã nhớ</Link></div>
+      <div className="metadata-actions">{filters.memorized ? <Link className="button" to="/library">Về thư viện</Link> : <Link className="button" to="/library?memorized=1"><CheckCircle2 size={17} aria-hidden="true" /> Đã nhớ</Link>}</div>
       <LibraryFilters />
       {filters.search ||
       filters.kind ||
