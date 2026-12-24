@@ -860,40 +860,181 @@ try {
     console.log(
       "INFO multi-connection MVCC races run in dedicated PostgreSQL CI; PGlite is single connection",
     );
-  await ok("Favorite metadata preserves content revision, RLS and review history", async () => {
-    await admin();
-    for (const name of [
-      "20261217100000_knowledge_memorized.sql",
-      "20261223051211_preserve_memorized_content_revision.sql",
-      "20261224060241_knowledge_favorite.sql",
-    ]) await sql(await readFile(new URL("../migrations/" + name, import.meta.url), "utf8"));
-    await as(a);
-    const item = await knowledge(ja, "Favorite test");
-    const card = await ensure(ja, item);
-    await admin();
-    const original = await getCard(card.id);
-    const history = await counts();
-    await as(b);
-    assert.equal((await q("update knowledge_items set favorite_at=now() where id=$1 returning id", [item.id])).rows.length, 0);
-    await as(a);
-    const saved = await row("update knowledge_items set favorite_at=now() where id=$1 returning *", [item.id]);
-    assert.ok(saved.favorite_at);
-    assert.equal(saved.updated_at, item.updated_at);
-    const remembered = await row("update knowledge_items set memorized_at=now() where id=$1 returning *", [item.id]);
-    assert.ok(remembered.favorite_at);
-    assert.equal(remembered.updated_at, item.updated_at);
-    const unsaved = await row("update knowledge_items set favorite_at=null where id=$1 returning *", [item.id]);
-    assert.equal(unsaved.favorite_at, null);
-    assert.ok(unsaved.memorized_at);
-    assert.equal(unsaved.updated_at, item.updated_at);
-    const noOp = await row("update knowledge_items set favorite_at=null where id=$1 returning *", [item.id]);
-    assert.equal(noOp.updated_at, item.updated_at);
-    const changed = await row("update knowledge_items set meaning='New meaning' where id=$1 returning *", [item.id]);
-    assert.notEqual(changed.updated_at, item.updated_at);
-    await admin();
-    assert.deepEqual(await getCard(card.id), original);
-    assert.deepEqual(await counts(), history);
-  });
+  await ok(
+    "Favorite metadata preserves content revision, RLS and review history",
+    async () => {
+      await admin();
+      for (const name of [
+        "20261217100000_knowledge_memorized.sql",
+        "20261223051211_preserve_memorized_content_revision.sql",
+        "20261224060241_knowledge_favorite.sql",
+      ])
+        await sql(
+          await readFile(
+            new URL("../migrations/" + name, import.meta.url),
+            "utf8",
+          ),
+        );
+      await as(a);
+      const item = await knowledge(ja, "Favorite test");
+      const card = await ensure(ja, item);
+      await admin();
+      const original = await getCard(card.id);
+      const history = await counts();
+      await as(b);
+      assert.equal(
+        (
+          await q(
+            "update knowledge_items set favorite_at=now() where id=$1 returning id",
+            [item.id],
+          )
+        ).rows.length,
+        0,
+      );
+      await as(a);
+      const saved = await row(
+        "update knowledge_items set favorite_at=now() where id=$1 returning *",
+        [item.id],
+      );
+      assert.ok(saved.favorite_at);
+      assert.equal(saved.updated_at, item.updated_at);
+      const remembered = await row(
+        "update knowledge_items set memorized_at=now() where id=$1 returning *",
+        [item.id],
+      );
+      assert.ok(remembered.favorite_at);
+      assert.equal(remembered.updated_at, item.updated_at);
+      const unsaved = await row(
+        "update knowledge_items set favorite_at=null where id=$1 returning *",
+        [item.id],
+      );
+      assert.equal(unsaved.favorite_at, null);
+      assert.ok(unsaved.memorized_at);
+      assert.equal(unsaved.updated_at, item.updated_at);
+      const noOp = await row(
+        "update knowledge_items set favorite_at=null where id=$1 returning *",
+        [item.id],
+      );
+      assert.equal(noOp.updated_at, item.updated_at);
+      const changed = await row(
+        "update knowledge_items set meaning='New meaning' where id=$1 returning *",
+        [item.id],
+      );
+      assert.notEqual(changed.updated_at, item.updated_at);
+      await admin();
+      assert.deepEqual(await getCard(card.id), original);
+      assert.deepEqual(await counts(), history);
+    },
+  );
+  await ok(
+    "Bulk classification is atomic, scoped, idempotent and preserves FSRS",
+    async () => {
+      await admin();
+      await sql(
+        await readFile(
+          new URL(
+            "../migrations/20261224080243_bulk_knowledge.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      );
+      await as(a);
+      const one = await knowledge(ja, "Batch one"),
+        two = await knowledge(ja, "Batch two");
+      const foreign = await knowledge(en, "Other language");
+      const tag = async (name) =>
+        await row(
+          "insert into tags(language_id,name) values($1,$2) returning id",
+          [ja, name],
+        );
+      const old = await tag("N5"),
+        level = await tag("N2"),
+        ordinary = await tag("Batch ordinary");
+      const topic = await row(
+        "insert into collections(language_id,name) values($1,'Batch topic') returning id",
+        [ja],
+      );
+      const ids = [one.id, two.id];
+      const batch = (action, target = null, list = ids) =>
+        row("select public.bulk_knowledge_edit($1,$2::uuid[],$3,$4) n", [
+          ja,
+          list,
+          action,
+          target,
+        ]);
+      for (const t of [old.id, ordinary.id]) await batch("add_tag", t);
+      await batch("add_topic", topic.id);
+      const card = await ensure(ja, one);
+      await admin();
+      const before = await getCard(card.id),
+        history = await counts();
+      await as(a);
+      assert.equal((await batch("level", level.id)).n, 2);
+      await batch("level", level.id);
+      const links = await q(
+        "select tag_id from knowledge_tags where knowledge_item_id=any($1::uuid[]) and deleted_at is null",
+        [ids],
+      );
+      assert.equal(links.rows.length, 4);
+      assert.ok(
+        links.rows.every((x) => [level.id, ordinary.id].includes(x.tag_id)),
+      );
+      await assert.rejects(
+        batch("remove_topic", topic.id, [one.id, foreign.id]),
+        (e) => e.code === "42501",
+      );
+      assert.equal(
+        (
+          await row(
+            "select count(*)::int n from collection_items where collection_id=$1 and deleted_at is null",
+            [topic.id],
+          )
+        ).n,
+        2,
+      );
+      await batch("remove_topic", topic.id);
+      await batch("add_topic", topic.id);
+      await batch("add_topic", topic.id);
+      assert.equal(
+        (
+          await row(
+            "select count(*)::int n from collection_items where collection_id=$1 and deleted_at is null",
+            [topic.id],
+          )
+        ).n,
+        2,
+      );
+      await batch("favorite");
+      await batch("remember");
+      const updated = await q(
+        "select * from knowledge_items where id=any($1::uuid[])",
+        [ids],
+      );
+      for (const item of updated.rows) {
+        assert.ok(item.favorite_at && item.memorized_at);
+        assert.equal(
+          item.updated_at,
+          item.id === one.id ? one.updated_at : two.updated_at,
+        );
+      }
+      await batch("relearn");
+      await batch("unfavorite");
+      await as(b);
+      await assert.rejects(batch("favorite"), (e) => e.code === "42501");
+      await admin();
+      assert.equal(
+        (
+          await row(
+            "select has_function_privilege('anon','public.bulk_knowledge_edit(uuid,uuid[],text,uuid)','EXECUTE') allowed",
+          )
+        ).allowed,
+        false,
+      );
+      assert.deepEqual(await getCard(card.id), before);
+      assert.deepEqual(await counts(), history);
+    },
+  );
   console.log(
     `Practice database: ${checks} groups passed (${pool ? "PostgreSQL multi-connection" : "local PGlite"}).`,
   );

@@ -1,7 +1,14 @@
 import { levelLabel } from "./levels";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, FolderOpen, ArrowUpRight, CheckCircle2, Star, Layers } from "lucide-react";
+import {
+  Plus,
+  FolderOpen,
+  ArrowUpRight,
+  CheckCircle2,
+  Star,
+  Layers,
+} from "lucide-react";
 import { libraryService } from "../../services/library";
 import { useLibraryContext } from "./LibraryLayout";
 import { categories, workspaceKinds } from "./catalog";
@@ -26,8 +33,20 @@ export default function Library() {
           <p className="library-eyebrow">
             {language.native_name} / KHÔNG GIAN HỌC
           </p>
-          <h1>{filters.favorite ? "Yêu thích" : filters.memorized ? "Đã nhớ" : "Thư viện"}</h1>
-          <p>{filters.favorite ? "Các mục đã lưu để ôn tập riêng." : filters.memorized ? "Kiến thức đã nhớ. Nhấn Học lại để đưa về thư viện." : "Gìn giữ từng điều bạn học được."}</p>
+          <h1>
+            {filters.favorite
+              ? "Yêu thích"
+              : filters.memorized
+                ? "Đã nhớ"
+                : "Thư viện"}
+          </h1>
+          <p>
+            {filters.favorite
+              ? "Các mục đã lưu để ôn tập riêng."
+              : filters.memorized
+                ? "Kiến thức đã nhớ. Nhấn Học lại để đưa về thư viện."
+                : "Gìn giữ từng điều bạn học được."}
+          </p>
         </div>
         <div className="library-add">
           <Link className="button primary" to="/library/new">
@@ -37,10 +56,31 @@ export default function Library() {
         </div>
       </header>
       <div className="metadata-actions">
-        {(filters.memorized || filters.favorite) && <Link className="button" to="/library">Về thư viện</Link>}
-        {!filters.favorite && <Link className="button" to="/library?favorite=1"><Star size={17} aria-hidden="true" /> Yêu thích</Link>}
-        {!filters.memorized && <Link className="button" to="/library?memorized=1"><CheckCircle2 size={17} aria-hidden="true" /> Đã nhớ</Link>}
-        {filters.favorite && <Link className="button primary" to="/practice?favorite=1"><Layers size={17} aria-hidden="true" /> Ôn yêu thích</Link>}
+        {!filters.favorite && !filters.memorized && (
+          <Link className="button" to="/library/category/all">
+            Chỉnh sửa hàng loạt
+          </Link>
+        )}
+        {(filters.memorized || filters.favorite) && (
+          <Link className="button" to="/library">
+            Về thư viện
+          </Link>
+        )}
+        {!filters.favorite && (
+          <Link className="button" to="/library?favorite=1">
+            <Star size={17} aria-hidden="true" /> Yêu thích
+          </Link>
+        )}
+        {!filters.memorized && (
+          <Link className="button" to="/library?memorized=1">
+            <CheckCircle2 size={17} aria-hidden="true" /> Đã nhớ
+          </Link>
+        )}
+        {filters.favorite && (
+          <Link className="button primary" to="/practice?favorite=1">
+            <Layers size={17} aria-hidden="true" /> Ôn yêu thích
+          </Link>
+        )}
       </div>
       <LibraryFilters />
       {filters.search ||

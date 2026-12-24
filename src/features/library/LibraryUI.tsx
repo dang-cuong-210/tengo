@@ -82,7 +82,13 @@ export function KnowledgeList({
   items,
   languageCode,
   timezone,
+  selection,
 }: {
+  selection?: {
+    selected: string[];
+    toggle: (id: string) => void;
+    disabled: boolean;
+  };
   items: KnowledgeItem[];
   languageCode: string;
   timezone: string;
@@ -94,8 +100,30 @@ export function KnowledgeList({
         const meta = categories[item.kind],
           secondary = reading(item);
         return (
-          <li key={item.id} className="knowledge-list-entry">
+          <li
+            key={item.id}
+            className={`knowledge-list-entry${selection?.selected.includes(item.id) ? " bulk-selected" : ""}`}
+          >
+            {selection && (
+              <label className="bulk-check">
+                <input
+                  type="checkbox"
+                  aria-label={`Chọn: ${item.title}`}
+                  checked={selection.selected.includes(item.id)}
+                  disabled={selection.disabled}
+                  onChange={() => selection.toggle(item.id)}
+                />
+              </label>
+            )}
             <Link
+              onClick={
+                selection
+                  ? (event) => {
+                      event.preventDefault();
+                      if (!selection.disabled) selection.toggle(item.id);
+                    }
+                  : undefined
+              }
               className="knowledge-row"
               to={`/library/items/${item.id}`}
               state={{ libraryReturn: location.pathname + location.search }}
@@ -132,14 +160,18 @@ export function KnowledgeList({
                 aria-hidden="true"
               />
             </Link>
-            <SpeakButton
-              text={item.title}
-              languageCode={languageCode}
-              label={`Nghe phát âm: ${item.title}`}
-              compact
-            />
-            <FavoriteButton item={item} compact />
-            <MemorizeButton item={item} compact />
+            {!selection && (
+              <>
+                <SpeakButton
+                  text={item.title}
+                  languageCode={languageCode}
+                  label={`Nghe phát âm: ${item.title}`}
+                  compact
+                />
+                <FavoriteButton item={item} compact />
+                <MemorizeButton item={item} compact />
+              </>
+            )}
           </li>
         );
       })}

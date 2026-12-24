@@ -100,6 +100,15 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      bulk_knowledge_edit: {
+        Args: {
+          p_language_id: string;
+          p_ids: string[];
+          p_action: string;
+          p_target?: string | null;
+        };
+        Returns: number;
+      };
       practice_command: {
         Args: { p_command: string; p_language_id: string; p_payload: Json };
         Returns: Json;

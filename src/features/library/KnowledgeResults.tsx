@@ -1,3 +1,5 @@
+import { BulkKnowledgeList } from "./BulkKnowledgeList";
+import { bulkLimit } from "../../services/bulkKnowledge";
 import { useSearchParams } from "react-router-dom";
 import { readFilters } from "./filters";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -5,7 +7,6 @@ import { knowledgeService } from "../../services/knowledge";
 import type { KnowledgeKind } from "../../types/knowledge";
 import { useLibraryContext } from "./LibraryLayout";
 import {
-  KnowledgeList,
   LibraryEmpty,
   LibraryError,
   LibraryLoading,
@@ -22,7 +23,21 @@ export function KnowledgeResults({
     filters = readFilters(params);
   const kind = initialKind ?? filters.kind,
     search = initialSearch ?? filters.search;
-  const { userId, workspaceId, language, timezone } = useLibraryContext();
+  const { userId, workspaceId } = useLibraryContext();
+  const fetchPage = (offset: number, limit: number) =>
+    knowledgeService.list(workspaceId, {
+      kind,
+      search,
+      searchMode: "contains",
+      sortBy: filters.sort === "updated" ? "updated_at" : "created_at",
+      ascending: filters.sort === "oldest",
+      tagIds: filters.tagIds,
+      collectionId: filters.collectionId,
+      memorized: filters.memorized,
+      favorite: filters.favorite,
+      limit,
+      offset,
+    });
   const query = useInfiniteQuery({
     queryKey: [
       "library",
@@ -38,20 +53,7 @@ export function KnowledgeResults({
       filters.favorite,
     ],
     initialPageParam: 0,
-    queryFn: ({ pageParam }) =>
-      knowledgeService.list(workspaceId, {
-        kind,
-        search,
-        searchMode: "contains",
-        sortBy: filters.sort === "updated" ? "updated_at" : "created_at",
-        ascending: filters.sort === "oldest",
-        tagIds: filters.tagIds,
-        collectionId: filters.collectionId,
-        memorized: filters.memorized,
-        favorite: filters.favorite,
-        limit: 30,
-        offset: pageParam,
-      }),
+    queryFn: ({ pageParam }) => fetchPage(pageParam, 30),
     getNextPageParam: (last, pages) =>
       last.length === 30 ? pages.length * 30 : undefined,
   });
@@ -69,15 +71,31 @@ export function KnowledgeResults({
           <span>“{search}”</span>
         </div>
       )}
-      {items.length ? (
-        <KnowledgeList
+      {
+        <BulkKnowledgeList
+          key={JSON.stringify([workspaceId, kind, search, filters])}
           items={items}
-          languageCode={language.language_code}
-          timezone={timezone}
+          loadAll={async () => {
+            const ids: string[] = [];
+            for (let offset = 0; offset <= bulkLimit; offset += 100) {
+              const page = await fetchPage(offset, 100);
+              ids.push(...page.map((item) => item.id));
+              if (ids.length > bulkLimit) throw new Error("Too many items");
+              if (page.length < 100) return [...new Set(ids)];
+            }
+            throw new Error("Too many items");
+          }}
         />
-      ) : (
+      }
+      {!items.length && (
         <LibraryEmpty
-          title={search ? "Chưa tìm thấy kiến thức" : filters.favorite ? "Chưa có mục yêu thích" : "Chưa có kiến thức"}
+          title={
+            search
+              ? "Chưa tìm thấy kiến thức"
+              : filters.favorite
+                ? "Chưa có mục yêu thích"
+                : "Chưa có kiến thức"
+          }
           text={
             search
               ? "Thử một từ khóa hoặc cách đọc khác trong không gian hiện tại."

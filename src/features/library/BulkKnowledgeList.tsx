@@ -1,0 +1,254 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ListChecks } from "lucide-react";
+import {
+  bulkActions,
+  bulkKnowledgeEdit,
+  bulkLimit,
+  needsTarget,
+  type BulkAction,
+} from "../../services/bulkKnowledge";
+import type { KnowledgeItem } from "../../types/knowledge";
+import { useLibraryContext } from "./LibraryLayout";
+import { useLibraryMetadata } from "./LibraryFilters";
+import { KnowledgeList } from "./LibraryUI";
+import { levelLabel } from "./levels";
+
+export function BulkKnowledgeList({
+  items,
+  loadAll,
+}: {
+  items: KnowledgeItem[];
+  loadAll: () => Promise<string[]>;
+}) {
+  const { userId, workspaceId, language, timezone } = useLibraryContext();
+  const cache = useQueryClient();
+  const metadata = useLibraryMetadata();
+  const [active, setActive] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [action, setAction] = useState<BulkAction>("level");
+  const [target, setTarget] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [selectionError, setSelectionError] = useState("");
+  const selectAll = useMutation({
+    mutationFn: loadAll,
+    onSuccess: (ids) => {
+      setSelected(ids);
+      setConfirming(false);
+    },
+    onError: () =>
+      setSelectionError(
+        "Không thể chọn toàn bộ (tối đa 1.000 mục). Hãy thu hẹp bộ lọc hoặc chọn từng mục.",
+      ),
+  });
+  const save = useMutation({
+    mutationFn: () => bulkKnowledgeEdit(workspaceId, selected, action, target),
+    onSuccess: async (count) => {
+      setSelected([]);
+      setConfirming(false);
+      setNotice("Đã cập nhật " + count + " mục.");
+      setActive(false);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["library", userId, workspaceId] }),
+        cache.invalidateQueries({
+          queryKey: ["practice", userId, workspaceId],
+        }),
+        cache.invalidateQueries({
+          queryKey: ["statistics", userId, workspaceId],
+        }),
+      ]);
+    },
+  });
+  const busy = save.isPending || selectAll.isPending;
+  const choices = action.endsWith("_topic")
+    ? (metadata.data?.collections.map((c) => ({ id: c.id, name: c.name })) ??
+      [])
+    : (metadata.data?.tags
+        .filter((t) => action !== "level" || levelLabel(t.name))
+        .map((t) => ({ id: t.id, name: levelLabel(t.name) ?? t.name })) ?? []);
+  const chosen = choices.find((c) => c.id === target);
+  const canApply = selected.length > 0 && (!needsTarget(action) || !!chosen);
+  function toggle(id: string) {
+    setConfirming(false);
+    setNotice("");
+    setSelectionError("");
+    setSelected((ids) =>
+      ids.includes(id)
+        ? ids.filter((x) => x !== id)
+        : ids.length < bulkLimit
+          ? [...ids, id]
+          : ids,
+    );
+  }
+  function cancel() {
+    setActive(false);
+    setSelected([]);
+    setConfirming(false);
+    setSelectionError("");
+    save.reset();
+  }
+  return (
+    <>
+      {notice && (
+        <p role="status" className="bulk-notice">
+          {notice}
+        </p>
+      )}
+      {!active ? (
+        <div className="metadata-actions">
+          <button
+            type="button"
+            disabled={busy || !items.length}
+            onClick={() => {
+              setActive(true);
+              setNotice("");
+            }}
+          >
+            <ListChecks size={18} aria-hidden="true" /> Chọn nhiều
+          </button>
+        </div>
+      ) : (
+        <div className="card bulk-panel">
+          <div className="bulk-heading">
+            <strong>Đã chọn {selected.length} mục</strong>
+            <button type="button" disabled={busy} onClick={cancel}>
+              Hủy chọn
+            </button>
+          </div>
+          <div className="metadata-actions">
+            <button
+              type="button"
+              disabled={busy || !items.length}
+              onClick={() => {
+                setSelectionError("");
+                selectAll.mutate();
+              }}
+            >
+              {selectAll.isPending ? "Đang chọn…" : "Chọn tất cả kết quả"}
+            </button>
+            <button
+              type="button"
+              disabled={busy || !selected.length}
+              onClick={() => {
+                setSelected([]);
+                setConfirming(false);
+              }}
+            >
+              Bỏ chọn tất cả
+            </button>
+          </div>
+          {selected.some((id) => !items.some((item) => item.id === id)) && (
+            <small>Có mục đã chọn ở các trang chưa hiển thị.</small>
+          )}
+          {selectionError && <p role="alert">{selectionError}</p>}
+          <div className="bulk-fields">
+            <label>
+              Thao tác
+              <select
+                disabled={busy}
+                value={action}
+                onChange={(e) => {
+                  setAction(e.target.value as BulkAction);
+                  setTarget("");
+                  setConfirming(false);
+                  save.reset();
+                }}
+              >
+                {Object.entries(bulkActions).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {needsTarget(action) && (
+              <label>
+                {action === "level"
+                  ? "Cấp độ mới"
+                  : action.endsWith("_topic")
+                    ? "Chủ đề"
+                    : "Tag"}
+                <select
+                  disabled={busy || metadata.isPending || metadata.isError}
+                  value={target}
+                  onChange={(e) => {
+                    setTarget(e.target.value);
+                    setConfirming(false);
+                  }}
+                >
+                  <option value="">Chọn…</option>
+                  {choices.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {choice.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {action === "level" && (
+            <small>Thay cấp độ cũ, giữ nguyên chủ đề và các tag khác.</small>
+          )}
+          {needsTarget(action) && metadata.isError && (
+            <p role="alert">
+              Không tải được danh mục.{" "}
+              <button onClick={() => void metadata.refetch()}>Thử lại</button>
+            </p>
+          )}
+          {needsTarget(action) && metadata.isSuccess && !choices.length && (
+            <p>
+              Chưa có danh mục phù hợp. Hãy tạo trong phần quản lý thư viện.
+            </p>
+          )}
+          {save.isError && (
+            <p role="alert">
+              Không thể cập nhật. Chưa xác nhận thành công; kiểm tra kết nối và
+              thử lại.
+            </p>
+          )}
+          {confirming ? (
+            <div className="bulk-confirm">
+              <p>
+                Xác nhận {bulkActions[action].toLowerCase()}
+                {chosen ? ": " + chosen.name : ""} cho {selected.length} mục?
+              </p>
+              <div className="metadata-actions">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || !canApply}
+                  onClick={() => save.mutate()}
+                >
+                  {save.isPending ? "Đang lưu…" : "Xác nhận cập nhật"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirming(false)}
+                >
+                  Quay lại
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || !canApply}
+              onClick={() => setConfirming(true)}
+            >
+              Áp dụng
+            </button>
+          )}
+        </div>
+      )}
+      <KnowledgeList
+        items={items}
+        languageCode={language.language_code}
+        timezone={timezone}
+        selection={active ? { selected, toggle, disabled: busy } : undefined}
+      />
+    </>
+  );
+}
