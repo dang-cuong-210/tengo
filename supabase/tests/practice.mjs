@@ -860,6 +860,40 @@ try {
     console.log(
       "INFO multi-connection MVCC races run in dedicated PostgreSQL CI; PGlite is single connection",
     );
+  await ok("Favorite metadata preserves content revision, RLS and review history", async () => {
+    await admin();
+    for (const name of [
+      "20261217100000_knowledge_memorized.sql",
+      "20261223051211_preserve_memorized_content_revision.sql",
+      "20261224060241_knowledge_favorite.sql",
+    ]) await sql(await readFile(new URL("../migrations/" + name, import.meta.url), "utf8"));
+    await as(a);
+    const item = await knowledge(ja, "Favorite test");
+    const card = await ensure(ja, item);
+    await admin();
+    const original = await getCard(card.id);
+    const history = await counts();
+    await as(b);
+    assert.equal((await q("update knowledge_items set favorite_at=now() where id=$1 returning id", [item.id])).rows.length, 0);
+    await as(a);
+    const saved = await row("update knowledge_items set favorite_at=now() where id=$1 returning *", [item.id]);
+    assert.ok(saved.favorite_at);
+    assert.equal(saved.updated_at, item.updated_at);
+    const remembered = await row("update knowledge_items set memorized_at=now() where id=$1 returning *", [item.id]);
+    assert.ok(remembered.favorite_at);
+    assert.equal(remembered.updated_at, item.updated_at);
+    const unsaved = await row("update knowledge_items set favorite_at=null where id=$1 returning *", [item.id]);
+    assert.equal(unsaved.favorite_at, null);
+    assert.ok(unsaved.memorized_at);
+    assert.equal(unsaved.updated_at, item.updated_at);
+    const noOp = await row("update knowledge_items set favorite_at=null where id=$1 returning *", [item.id]);
+    assert.equal(noOp.updated_at, item.updated_at);
+    const changed = await row("update knowledge_items set meaning='New meaning' where id=$1 returning *", [item.id]);
+    assert.notEqual(changed.updated_at, item.updated_at);
+    await admin();
+    assert.deepEqual(await getCard(card.id), original);
+    assert.deepEqual(await counts(), history);
+  });
   console.log(
     `Practice database: ${checks} groups passed (${pool ? "PostgreSQL multi-connection" : "local PGlite"}).`,
   );

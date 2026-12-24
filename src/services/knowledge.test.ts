@@ -134,6 +134,25 @@ const scoped = (r: RequestRecord) => {
   expect(r.url.searchParams.get("language_id")).toBe("eq." + workspace);
 };
 describe("knowledge services at the HTTP boundary", () => {
+  it("saves and removes favorites using only scoped metadata; favorite view includes remembered items", async () => {
+    await knowledgeService.setFavorite(workspace, id, true);
+    await knowledgeService.setFavorite(workspace, id, false);
+    await knowledgeService.list(workspace, { favorite: true, limit: 30 });
+    await knowledgeService.list(workspace, { favorite: true, memorized: true });
+    await knowledgeService.list(workspace);
+    const [save, remove, favorites, both, ordinary] = rest();
+    for (const req of rest()) scoped(req);
+    expect(save.body).toEqual({ favorite_at: expect.any(String) });
+    expect(remove.body).toEqual({ favorite_at: null });
+    expect(save.url.searchParams.get("deleted_at")).toBe("is.null");
+    expect(save.url.searchParams.get("id")).toBe("eq." + id);
+    expect(favorites.url.searchParams.get("favorite_at")).toBe("not.is.null");
+    expect(favorites.url.searchParams.get("memorized_at")).toBeNull();
+    expect(both.url.searchParams.get("memorized_at")).toBe("not.is.null");
+    expect(ordinary.url.searchParams.get("memorized_at")).toBe("is.null");
+    expect(ordinary.url.searchParams.get("favorite_at")).toBeNull();
+  });
+
   it("conditions editor writes on the original server revision without dropping ownership guards", async () => {
     const version = "2026-12-09T01:02:03.123456+00:00";
     await knowledgeService.update(workspace, id, input, version);

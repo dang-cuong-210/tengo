@@ -243,7 +243,7 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
             onClick={() => {
               clearTimeout(timer.current);
               setDraft("");
-              setParams({});
+              setParams(filters.favorite ? { favorite: "1" } : filters.memorized ? { memorized: "1" } : {});
             }}
           >
             Xóa bộ lọc

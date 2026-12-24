@@ -63,6 +63,19 @@ export const knowledgeService = {
       .select()
       .single()));
   },
+  async setFavorite(workspaceId: string, id: string, favorite: boolean) {
+    const itemId = libraryIdSchema.parse(id);
+    const { client, userId, languageId } = await libraryScope(workspaceId);
+    return knowledgeRecord(result(await client
+      .from("knowledge_items")
+      .update({ favorite_at: favorite ? new Date().toISOString() : null })
+      .eq("user_id", userId)
+      .eq("language_id", languageId)
+      .eq("id", itemId)
+      .is("deleted_at", null)
+      .select()
+      .single()));
+  },
   async create(workspaceId: string, input: KnowledgeInput) {
     const payload = knowledgeInputSchema.parse(input);
     const { client, userId, languageId } = await libraryScope(workspaceId);
@@ -109,6 +122,8 @@ export const knowledgeService = {
       ascending,
       tagIds,
       collectionId,
+      favorite,
+      memorized,
     } = knowledgeListSchema.parse(options);
     const { client, userId, languageId } = await libraryScope(workspaceId);
     // Empty inner embeds constrain the parent before pagination. One alias per
@@ -135,8 +150,9 @@ export const knowledgeService = {
         .eq("filter_collection.language_id", languageId)
         .is("filter_collection.deleted_at", null);
     if (!includeDeleted) query = query.is("deleted_at", null);
-    if (options.memorized === true) query = query.not("memorized_at", "is", null);
-    else query = query.is("memorized_at", null);
+    if (favorite) query = query.not("favorite_at", "is", null);
+    if (memorized) query = query.not("memorized_at", "is", null);
+    else if (!favorite) query = query.is("memorized_at", null);
     if (kind) query = query.eq("kind", kind);
     if (search && searchMode === "contains")
       query = query.or(librarySearchFilter(search));

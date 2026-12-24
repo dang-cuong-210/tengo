@@ -19,6 +19,7 @@ export function readFilters(params: URLSearchParams) {
       ? params.get("collection")!
       : undefined,
     memorized: params.get("memorized") === "1",
+    favorite: params.get("favorite") === "1",
     sort: sort === "oldest" || sort === "updated" ? sort : "newest",
   };
 }

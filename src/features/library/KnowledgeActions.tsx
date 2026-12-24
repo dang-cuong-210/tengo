@@ -5,6 +5,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import type { KnowledgeItem } from "../../types/knowledge";
 import { knowledgeService } from "../../services/knowledge";
 import { useLibraryContext } from "./LibraryLayout";
+import { FavoriteButton } from "./FavoriteButton";
 import { MemorizeButton } from "./MemorizeButton";
 import { knowledgeWriteError } from "./editorModel";
 export function KnowledgeActions({ item }: { item: KnowledgeItem }) {
@@ -45,6 +46,7 @@ export function KnowledgeActions({ item }: { item: KnowledgeItem }) {
   });
   return (
     <div className="knowledge-actions">
+      <FavoriteButton item={item} />
       <MemorizeButton item={item} />
       <Link className="button" to={`/library/items/${item.id}/edit`}>
         <Pencil size={16} aria-hidden="true" />

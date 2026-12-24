@@ -12,6 +12,7 @@ function word(title: string, meaning: string): KnowledgeItem {
     updated_at: newCard.content_revision,
     deleted_at: null,
     memorized_at: null,
+      favorite_at: null,
     kind: "vocabulary",
     attributes: {},
     notes: "",

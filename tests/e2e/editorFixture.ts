@@ -41,6 +41,7 @@ export async function editorFixture(
       updated_at: new Date().toISOString(),
       deleted_at: null,
     memorized_at: null,
+      favorite_at: null,
       normalized_title: canonical(parsed.title),
       search_vector: "",
     };
@@ -108,6 +109,8 @@ export async function editorFixture(
       return [...url.searchParams].every(([key, value]) => {
         if (value.startsWith("eq."))
           return String(row[key as keyof KnowledgeItemRow]) === value.slice(3);
+        if (key === "favorite_at")
+          return value === "is.null" ? row.favorite_at === null : row.favorite_at !== null;
         if (key === "memorized_at")
           return value === "is.null" ? row.memorized_at === null : row.memorized_at !== null;
         if (key === "deleted_at")
@@ -152,7 +155,7 @@ export async function editorFixture(
         data = [row];
       } else
         for (const row of data) {
-          Object.assign(row, body, Object.keys(body ?? {}).every((key) => key === "memorized_at") ? {} : { updated_at: new Date().toISOString() });
+          Object.assign(row, body, Object.keys(body ?? {}).every((key) => (key === "memorized_at" || key === "favorite_at")) ? {} : { updated_at: new Date().toISOString() });
           row.normalized_title = canonical(row.title);
         }
     }

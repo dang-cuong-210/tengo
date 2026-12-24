@@ -1896,3 +1896,12 @@ code {
 .remember-compact button { min-width: 44px; min-height: 44px; padding: 8px; display: inline-grid; place-items: center; }
 .remember-compact small { max-width: 100px; }
 .knowledge-actions { flex-wrap: wrap; }
+
+.favorite-control { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; }
+.favorite-compact { margin: 8px 0; }
+.favorite-compact button { min-width: 44px; min-height: 44px; padding: 8px; display: inline-grid; place-items: center; }
+.favorite-control button[aria-pressed="true"] { color: #a56a00; }
+[data-theme="dark"] .favorite-control button[aria-pressed="true"] { color: #f8c04e; }
+.favorite-compact small { max-width: 90px; }
+.practice-favorite-filter { display: flex !important; gap: 8px; align-items: center; }
+.practice-favorite-filter input { width: 20px; height: 20px; min-height: 20px; accent-color: var(--primary); }

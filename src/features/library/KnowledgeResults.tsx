@@ -35,6 +35,7 @@ export function KnowledgeResults({
       filters.collectionId,
       filters.sort,
       filters.memorized,
+      filters.favorite,
     ],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
@@ -47,6 +48,7 @@ export function KnowledgeResults({
         tagIds: filters.tagIds,
         collectionId: filters.collectionId,
         memorized: filters.memorized,
+        favorite: filters.favorite,
         limit: 30,
         offset: pageParam,
       }),
@@ -75,11 +77,13 @@ export function KnowledgeResults({
         />
       ) : (
         <LibraryEmpty
-          title={search ? "Chưa tìm thấy kiến thức" : "Chưa có kiến thức"}
+          title={search ? "Chưa tìm thấy kiến thức" : filters.favorite ? "Chưa có mục yêu thích" : "Chưa có kiến thức"}
           text={
             search
               ? "Thử một từ khóa hoặc cách đọc khác trong không gian hiện tại."
-              : "Kiến thức được thêm vào danh mục này sẽ xuất hiện tại đây."
+              : filters.favorite
+                ? "Nhấn ngôi sao bên cạnh kiến thức để lưu vào đây."
+                : "Kiến thức được thêm vào danh mục này sẽ xuất hiện tại đây."
           }
         />
       )}

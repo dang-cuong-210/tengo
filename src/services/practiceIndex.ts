@@ -1,7 +1,7 @@
 import { libraryScope, result, knowledgeRecord } from "./libraryScope";
 import { libraryIdSchema } from "../lib/validation/knowledge";
 import type { KnowledgeItem } from "../types/knowledge";
-export type IndexRow = Pick<KnowledgeItem, "id" | "kind" | "updated_at">;
+export type IndexRow = Pick<KnowledgeItem, "id" | "kind" | "updated_at" | "favorite_at">;
 
 // Use the returned page length, including projects with a lower PostgREST cap.
 export async function pages<T>(
@@ -31,7 +31,7 @@ export async function inventory(workspace: string) {
     pages((start, size) =>
       client
         .from("knowledge_items")
-        .select("id,kind,updated_at", start ? {} : { count: "exact" })
+        .select("id,kind,updated_at,favorite_at", start ? {} : { count: "exact" })
         .eq("user_id", userId)
         .eq("language_id", languageId)
         .is("memorized_at", null)

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { refreshStatistics } from "../../hooks/useStatistics";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Layers, ListChecks, ArrowRight, Target } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Language, Workspace } from "../../types/domain";
@@ -180,6 +180,8 @@ function Dashboard({
   begin: (run: Run) => void;
 }) {
   const id = language.id;
+  const [params] = useSearchParams();
+  const [favorite, setFavorite] = useState(params.get("favorite") === "1");
   const [mode, setMode] = useState<PracticeMode>("fsrs");
   const [direction, setDirection] = useState<ReviewDirection>("forward");
   const [kind, setKind] = useState("");
@@ -271,11 +273,12 @@ function Dashboard({
   const matches = items.filter(
     (item) =>
       (!kind || kind === item.kind) &&
+      (!favorite || !!item.favorite_at) &&
       (!filtering || filtered.data?.has(item.id)),
   );
   const dashboard = plan(items, cards, queue, direction);
   const deck =
-    !kind && !filtering ? dashboard : plan(matches, cards, queue, direction);
+    !kind && !filtering && !favorite ? dashboard : plan(matches, cards, queue, direction);
   const flash = mode === "fsrs";
   const ids = new Set(matches.map((i) => i.id));
   const candidates = flash
@@ -394,6 +397,11 @@ function Dashboard({
               ? "Ôn thẻ đến hạn trước, sau đó học thẻ mới. Đánh giá để cập nhật lịch FSRS."
               : "Chọn 1 trong 4 đáp án từ cùng ngôn ngữ. Lưu kết quả riêng, giữ nguyên lịch FSRS."}
           </p>
+          <label className="practice-favorite-filter">
+            <input type="checkbox" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} />
+            Chỉ mục yêu thích
+          </label>
+          {favorite && <p className="practice-hint">Mục đã nhớ vẫn được lưu trong Yêu thích nhưng cần Học lại để đưa trở về lịch ôn.</p>}
           <div className="practice-fields">
             <label>
               Danh mục

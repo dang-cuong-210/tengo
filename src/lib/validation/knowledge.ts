@@ -196,6 +196,7 @@ export const knowledgeListSchema = libraryListSchema.extend({
   tagIds: z.array(libraryIdSchema).max(10).default([]),
   collectionId: libraryIdSchema.optional(),
   memorized: z.boolean().default(false),
+  favorite: z.boolean().default(false),
 });
 export type KnowledgeListOptions = z.input<typeof knowledgeListSchema>;
 export type LibraryListOptions = z.input<typeof libraryListSchema>;

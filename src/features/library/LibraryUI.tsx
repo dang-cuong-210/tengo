@@ -1,3 +1,4 @@
+import { FavoriteButton } from "./FavoriteButton";
 import { MemorizeButton } from "./MemorizeButton";
 import { SpeakButton } from "../speech/SpeakButton";
 import { BookOpen, ArrowLeft, ChevronRight, LoaderCircle } from "lucide-react";
@@ -137,6 +138,7 @@ export function KnowledgeList({
               label={`Nghe phát âm: ${item.title}`}
               compact
             />
+            <FavoriteButton item={item} compact />
             <MemorizeButton item={item} compact />
           </li>
         );

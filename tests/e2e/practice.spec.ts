@@ -2,7 +2,7 @@ import { speechFixture, speechCalls } from "./speechFixture";
 import { test, expect, type Page } from "@playwright/test";
 import { organizationFixture } from "./organizationFixture";
 import { jaId, enId } from "./fixture";
-async function setup(page: Page, scheduled = false, mandarin = false) {
+async function setup(page: Page, scheduled = false, mandarin = false, favorite = false) {
   const { tables, first, languages } = await organizationFixture(page);
   if (mandarin)
     Object.assign(languages[0], {
@@ -28,6 +28,7 @@ async function setup(page: Page, scheduled = false, mandarin = false) {
     content_revision: first.updated_at,
   };
   tables.review_cards = scheduled ? [due] : [];
+  if (favorite) first.favorite_at = "2026-12-24T00:00:00Z";
   const commands: string[] = [];
   const reviews: Record<string, unknown>[] = [];
   const manual: Record<string, unknown>[] = [];
@@ -81,7 +82,7 @@ async function setup(page: Page, scheduled = false, mandarin = false) {
       ? r.fulfill({ status: 503, json: { error: "test" } })
       : r.fulfill({ json: { id: crypto.randomUUID() } });
   });
-  await page.goto("/practice");
+  await page.goto(favorite ? "/practice?favorite=1" : "/practice");
   await expect(page.getByText("3 / 20", { exact: true })).toBeVisible();
   return { commands, reviews, manual, first };
 }
@@ -282,5 +283,20 @@ test("Mandarin practice fallback does not submit a review", async ({
     lang: "zh-CN",
   });
   expect(state.commands).toEqual(["start"]);
+  expect(state.reviews).toHaveLength(0);
+});
+
+test("favorite practice filters questions without changing FSRS", async ({ page }) => {
+  const state = await setup(page, false, false, true);
+  const filter = page.getByRole("checkbox", { name: "Chỉ mục yêu thích" });
+  await expect(filter).toBeChecked();
+  await expect(page.getByRole("button", { name: "Bắt đầu · 1 câu" })).toBeEnabled();
+  await page.getByText("Trắc nghiệm", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Bắt đầu · 1 câu" })).toBeEnabled();
+  await filter.uncheck();
+  await expect(page.getByRole("button", { name: "Bắt đầu · 4 câu" })).toBeEnabled();
+  await filter.check();
+  await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
+  await expect(page.getByText("漢字 日本", { exact: true })).toBeVisible();
   expect(state.reviews).toHaveLength(0);
 });
