@@ -28,7 +28,7 @@ export function AuthPage() {
     <main className="auth-page">
       <div className="auth-story">
         <Link className="wordmark" to="/dashboard">
-          Tengo<span>天語</span>
+          <img className="brand-image" src="/tengo-brand.png" width={436} height={159} alt="Tengo" />
         </Link>
         <div>
           <p className="eyebrow">YOUR PERSONAL LANGUAGE HUB</p>

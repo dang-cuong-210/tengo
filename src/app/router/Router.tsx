@@ -115,7 +115,7 @@ function MissingConfiguration() {
   return (
     <main className="setup-page">
       <div className="wordmark">
-        Tengo <span>天語</span>
+        <img className="brand-image" src="/tengo-brand.png" width={436} height={159} alt="Tengo" />
       </div>
       <p className="eyebrow">BEYOND WORDS.</p>
       <h1>

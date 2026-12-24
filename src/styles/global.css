@@ -1916,3 +1916,21 @@ code {
 .bulk-check input { width: 20px; height: 20px; min-height: 20px; accent-color: var(--primary); cursor: pointer; }
 .bulk-selected { background: color-mix(in srgb, var(--primary) 8%, transparent); }
 .bulk-notice { color: var(--primary); font-weight: 600; }
+
+/* Approved Tengo brand artwork: horizontal lockup for compact UI. */
+.wordmark .brand-image {
+  display: block;
+  width: 148px;
+  height: auto;
+  max-width: 100%;
+  border-radius: 6px;
+}
+.mobile-header .wordmark {
+  flex: 0 0 auto;
+}
+.mobile-header .wordmark .brand-image {
+  width: 102px;
+}
+.auth-story .wordmark .brand-image {
+  width: 176px;
+}

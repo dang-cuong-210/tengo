@@ -26,7 +26,7 @@ export const destinations = [
 export function Wordmark() {
   return (
     <Link className="wordmark" to="/dashboard" aria-label="Tengo — Dashboard">
-      Tengo<span>天語</span>
+      <img className="brand-image" src="/tengo-brand.png" width={436} height={159} alt="Tengo" />
     </Link>
   );
 }
