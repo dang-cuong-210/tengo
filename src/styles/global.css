@@ -1934,3 +1934,21 @@ code {
 .auth-story .wordmark .brand-image {
   width: 176px;
 }
+
+.import-preview-list {
+  max-height: 48vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.import-preview-list li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.import-preview-list small { color: var(--muted); }
+.metadata-form input[type="file"] { min-width: 0; width: 100%; }

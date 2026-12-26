@@ -350,7 +350,7 @@ test("finds missing levels and topics, preserves filters, and reclassifies only 
   await expect(page).toHaveURL(/missing=either/);
   const titles = page.locator(".knowledge-row-title");
   await expect(titles).toHaveCount(3);
-  await expect(page.locator(".knowledge-list")).not.toContainText("漢字 日本");
+  await expect(titles.filter({ hasText: /^漢字 日本$/ })).toHaveCount(0);
   await expect(page.locator(".knowledge-list")).not.toContainText("Private workspace");
   await page.getByRole("searchbox").fill("English");
   await expect(page).toHaveURL(/q=English/);

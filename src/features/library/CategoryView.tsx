@@ -41,6 +41,11 @@ export default function CategoryView() {
           Thêm mới
         </Link>
       </header>
+      <div className="metadata-actions">
+        <Link className="button" to={parsed.success ? `/library/import?kind=${parsed.data}` : "/library/import"}>
+          Nhập CSV
+        </Link>
+      </div>
       <LibraryFilters fixedKind={parsed.success} />
       <KnowledgeResults kind={parsed.success ? parsed.data : undefined} />
     </>

@@ -58,6 +58,9 @@ export default function Library() {
       <div className="metadata-actions">
         {!filters.favorite && !filters.memorized && (
           <>
+            <Link className="button" to="/library/import">
+              Nhập CSV
+            </Link>
             <Link className="button" to="/library/category/all">
               Chỉnh sửa hàng loạt
             </Link>

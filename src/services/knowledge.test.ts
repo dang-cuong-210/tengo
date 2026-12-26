@@ -7,6 +7,7 @@ import { knowledgeService } from "./knowledge";
 import { tagService } from "./tags";
 import { collectionService } from "./collections";
 import { duplicateService } from "./duplicates";
+import { checkImportDuplicates, createImportBatch } from "./knowledgeImport";
 import { KnowledgeDuplicateError } from "./libraryScope";
 const { getClient } = vi.hoisted(() => ({ getClient: vi.fn() }));
 vi.mock("../lib/supabase/client", () => ({ db: getClient }));
@@ -77,7 +78,9 @@ beforeEach(async () => {
               { status: failure.status },
             );
           if (req.url.pathname.includes("/rpc/"))
-            return Response.json([knowledge]);
+            return Response.json(req.body?.p_title === "新規" ? [] : [knowledge]);
+          if (req.method === "POST" && Array.isArray(req.body))
+            return Response.json(req.body.map((row) => ({ ...knowledge, ...row })));
           const table = req.url.pathname.split("/").at(-1);
           if (req.method === "HEAD")
             return new Response(null, {
@@ -426,5 +429,27 @@ describe("knowledge services at the HTTP boundary", () => {
     expect(rest()[3].body?.position).toBe(3);
     expect(rest()[4].body?.position).toBe(4);
     expect(rest()[6].url.searchParams.get("order")).toBe("position.asc,id.asc");
+  });
+});
+
+describe("batch knowledge import", () => {
+  it("checks canonical duplicates and inserts new items in one scoped request", async () => {
+    const fresh = { ...input, title: "新規" };
+    expect(await checkImportDuplicates(workspace, [input, fresh])).toEqual([true, false]);
+    for (const req of rest()) expect(req.body).toMatchObject({ p_language_id: workspace, p_kind: "vocabulary" });
+    requests = [];
+    expect(await createImportBatch(workspace, [fresh, { ...input, title: "猫" }])).toBe(2);
+    expect(rest()).toHaveLength(1);
+    expect(rest()[0].method).toBe("POST");
+    expect(rest()[0].body).toEqual([
+      expect.objectContaining({ title: "新規", user_id: uid, language_id: workspace }),
+      expect.objectContaining({ title: "猫", user_id: uid, language_id: workspace }),
+    ]);
+  });
+  it("rejects a concurrent unique conflict without retrying or overwriting", async () => {
+    failure = { status: 409, code: "23505" };
+    await expect(createImportBatch(workspace, [input])).rejects.toMatchObject({ code: "23505" });
+    expect(rest()).toHaveLength(1);
+    expect(rest()[0].method).toBe("POST");
   });
 });
