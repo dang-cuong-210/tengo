@@ -186,6 +186,44 @@ export async function organizationFixture(page: Page) {
             ),
           );
         }
+      const missingLevel = url.searchParams.get("classification_level") === "is.null";
+      const missingTopic = url.searchParams.get("classification_topic") === "is.null";
+      const missingEither = url.searchParams.get("or")?.includes(
+        "classification_level.is.null,classification_topic.is.null",
+      );
+      if (missingLevel || missingTopic || missingEither)
+        data = data.filter((row) => {
+          const owns = (relation: Row) =>
+            !relation.deleted_at &&
+            relation.user_id === row.user_id &&
+            relation.language_id === row.language_id;
+          const hasLevel = tables.knowledge_tags.some(
+            (link) =>
+              owns(link) &&
+              link.knowledge_item_id === row.id &&
+              tables.tags.some(
+                (tag) =>
+                  owns(tag) &&
+                  tag.id === link.tag_id &&
+                  /^(n[1-5]|hsk\s*[1-9]|[abc][12]|level\s*:\s*\S.*)$/i.test(
+                    String(tag.normalized_name),
+                  ),
+              ),
+          );
+          const hasTopic = tables.collection_items.some(
+            (link) =>
+              owns(link) &&
+              link.knowledge_item_id === row.id &&
+              tables.collections.some(
+                (topic) => owns(topic) && topic.id === link.collection_id,
+              ),
+          );
+          return (
+            (!missingLevel || !hasLevel) &&
+            (!missingTopic || !hasTopic) &&
+            (!missingEither || !hasLevel || !hasTopic)
+          );
+        });
       const search = url.searchParams
         .get("or")
         ?.match(/imatch\."([^"\\]*)"/)?.[1];

@@ -750,6 +750,91 @@ try {
       );
     },
   );
+  await ok("classification distinguishes active level tags, ordinary tags and topics under RLS", async () => {
+    const complete = await item(bja, "QA classified"),
+      levelOnly = await item(bja, "QA level only"),
+      topicOnly = await item(bja, "QA topic only"),
+      neither = await item(bja, "QA neither");
+    const custom = await tag(bja, "Level: Sơ cấp"), ordinary = await tag(bja, "Travel");
+    await attach(bja, complete.id, bt.id);
+    await member(bja, complete.id, bc.id);
+    await attach(bja, levelOnly.id, custom.id);
+    await member(bja, topicOnly.id, bc.id);
+    await attach(bja, topicOnly.id, ordinary.id);
+    const deadLevel = await attach(bja, neither.id, bt.id);
+    const deadTopic = await member(bja, neither.id, bc.id);
+    await query("update public.knowledge_tags set deleted_at=now() where id=$1", [deadLevel.id]);
+    await query("update public.collection_items set deleted_at=now() where id=$1", [deadTopic.id]);
+    const ids = [complete.id, levelOnly.id, topicOnly.id, neither.id];
+    const classification = `
+      select i.id,
+        not exists (
+          select 1 from public.knowledge_tags kt
+          join public.tags t on (t.user_id,t.language_id,t.id)=(kt.user_id,kt.language_id,kt.tag_id)
+          where (kt.user_id,kt.language_id,kt.knowledge_item_id)=(i.user_id,i.language_id,i.id)
+            and kt.deleted_at is null and t.deleted_at is null
+            and t.normalized_name ~ '^(n[1-5]|hsk[[:space:]]*[1-9]|[abc][12]|level[[:space:]]*:[[:space:]]*[^[:space:]].*)
+  await ok(
+    "anonymous users cannot SELECT/INSERT/UPDATE or call duplicate RPC",
+    async () => {
+      for (const table of tables) {
+        await denied(`select * from public.${table}`, [], "42501");
+        await denied(
+          `update public.${table} set deleted_at=now()`,
+          [],
+          "42501",
+        );
+        await denied(`insert into public.${table} default values`, [], "42501");
+      }
+      await denied(
+        "select * from public.find_knowledge_duplicates($1,$2,$3)",
+        [ja, "vocabulary", "test word"],
+        "42501",
+      );
+    },
+  );
+  await as("");
+  await ok(
+    "authenticated role without a user claim has no access",
+    async () => {
+      for (const table of tables)
+        assert.equal(
+          (await query(`select * from public.${table}`)).rows.length,
+          0,
+        );
+      await denied(
+        "select * from public.find_knowledge_duplicates($1,$2,$3)",
+        [ja, "vocabulary", "test word"],
+        "42501",
+      );
+    },
+  );
+  console.log(
+    `\n${checks} Knowledge Database integration groups passed (local PostgreSQL; hosted migration not applied).`,
+  );
+} finally {
+  await db.close();
+}
+
+        ) as lacks_level,
+        not exists (
+          select 1 from public.collection_items ci
+          join public.collections c on (c.user_id,c.language_id,c.id)=(ci.user_id,ci.language_id,ci.collection_id)
+          where (ci.user_id,ci.language_id,ci.knowledge_item_id)=(i.user_id,i.language_id,i.id)
+            and ci.deleted_at is null and c.deleted_at is null
+        ) as lacks_topic
+      from public.knowledge_items i where i.language_id=$1 and i.id=any($2::uuid[]) and i.deleted_at is null
+    `;
+    const rows = (await query(classification, [bja, ids])).rows;
+    const states = new Map(rows.map((r) => [r.id, [r.lacks_level, r.lacks_topic]]));
+    assert.deepEqual(states.get(complete.id), [false, false]);
+    assert.deepEqual(states.get(levelOnly.id), [false, true]);
+    assert.deepEqual(states.get(topicOnly.id), [true, false]);
+    assert.deepEqual(states.get(neither.id), [true, true]);
+    await as(a);
+    assert.equal((await query(classification, [bja, ids])).rows.length, 0);
+    await as(b);
+  });
   await sql("reset role;set role anon");
   await ok(
     "anonymous users cannot SELECT/INSERT/UPDATE or call duplicate RPC",

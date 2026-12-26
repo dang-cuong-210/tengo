@@ -281,3 +281,113 @@ for (const width of [320, 390, 1440])
       ),
     ).toBe(true);
   });
+
+test("finds missing levels and topics, preserves filters, and reclassifies only matching items", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await organizationFixture(page);
+  const english = state.tables.knowledge_items[2];
+  const chinese = state.tables.knowledge_items[1];
+  const levelOnly = {
+    ...state.first,
+    id: crypto.randomUUID(),
+    title: "Custom level only",
+    normalized_title: "custom level only",
+  };
+  const custom = {
+    ...state.tag,
+    id: crypto.randomUUID(),
+    name: "Level: Sơ cấp",
+    normalized_name: "level: sơ cấp",
+  };
+  state.tables.knowledge_items.push(levelOnly);
+  state.tables.tags.push(custom);
+  state.tables.knowledge_tags.push(
+    {
+      ...state.tables.knowledge_tags[0],
+      id: crypto.randomUUID(),
+      knowledge_item_id: levelOnly.id,
+      tag_id: custom.id,
+    },
+    {
+      ...state.tables.knowledge_tags[0],
+      id: crypto.randomUUID(),
+      knowledge_item_id: chinese.id,
+      tag_id: state.tag2.id, // Ordinary tags are not levels.
+    },
+    {
+      ...state.tables.knowledge_tags[0],
+      id: crypto.randomUUID(),
+      knowledge_item_id: english.id,
+      deleted_at: "2026-12-20T00:00:00Z",
+    },
+  );
+  state.tables.collection_items.push({
+    ...state.tables.collection_items[0],
+    id: crypto.randomUUID(),
+    knowledge_item_id: english.id,
+    deleted_at: "2026-12-20T00:00:00Z",
+  });
+  let calls = 0;
+  await page.route("**/rest/v1/rpc/bulk_knowledge_edit", async (route) => {
+    calls++;
+    const args = route.request().postDataJSON();
+    expect(args.p_ids).toEqual([english.id]);
+    expect(args.p_language_id).toBe(jaId);
+    expect(args.p_action).toBe("add_topic");
+    expect(args.p_target).toBe(state.collection2.id);
+    state.tables.collection_items.push({
+      ...state.tables.collection_items[0],
+      id: crypto.randomUUID(),
+      knowledge_item_id: english.id,
+      collection_id: state.collection2.id,
+    });
+    await route.fulfill({ status: 200, json: 1 });
+  });
+  await page.goto("/library");
+  await page.getByRole("link", { name: "Chưa phân loại", exact: true }).click();
+  await expect(page).toHaveURL(/missing=either/);
+  const titles = page.locator(".knowledge-row-title");
+  await expect(titles).toHaveCount(3);
+  await expect(page.locator(".knowledge-list")).not.toContainText("漢字 日本");
+  await expect(page.locator(".knowledge-list")).not.toContainText("Private workspace");
+  await page.getByRole("searchbox").fill("English");
+  await expect(page).toHaveURL(/q=English/);
+  await expect(titles).toHaveText(["English"]);
+  await page.getByRole("searchbox").fill("");
+  await expect(titles).toHaveCount(3);
+
+  await page.locator("summary").click();
+  const filter = page.getByRole("combobox", { name: "Tình trạng phân loại" });
+  await filter.selectOption("level");
+  await expect(page).toHaveURL(/missing=level/);
+  await expect(titles).toHaveCount(2);
+  await expect(page.locator(".knowledge-list")).toContainText("中文 學");
+  await expect(page.locator(".knowledge-list")).not.toContainText("Custom level only");
+  await filter.selectOption("topic");
+  await expect(titles).toHaveCount(2);
+  await expect(page.locator(".knowledge-list")).toContainText("Custom level only");
+  await expect(page.locator(".knowledge-list")).not.toContainText("中文 學");
+  await filter.selectOption("both");
+  await expect(titles).toHaveText(["English"]);
+  await page.reload();
+  await expect(titles).toHaveText(["English"]);
+  if (!(await filter.isVisible())) await page.locator("summary").click();
+  await expect(filter).toHaveValue("both");
+  await page.locator("summary").click();
+  await page.getByRole("button", { name: "Chọn nhiều", exact: true }).click();
+  await page.getByRole("button", { name: "Chọn tất cả kết quả" }).click();
+  await expect(page.getByText("Đã chọn 1 mục")).toBeVisible();
+  await page.getByLabel("Thao tác", { exact: true }).selectOption("add_topic");
+  await page.getByLabel("Chủ đề", { exact: true }).selectOption(state.collection2.id);
+  await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+  expect(calls).toBe(0);
+  await page.getByRole("button", { name: "Xác nhận cập nhật" }).click();
+  await expect(page.getByRole("heading", { name: "Không có mục nào thiếu phân loại" })).toBeVisible();
+  expect(calls).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Bỏ lọc phân loại", exact: true }).click();
+  await expect(page).not.toHaveURL(/missing=/);
+  await expect(page.getByRole("heading", { name: "Chủ đề", exact: true })).toBeVisible();
+});

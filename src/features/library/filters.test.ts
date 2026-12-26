@@ -14,6 +14,7 @@ describe("URL library filters", () => {
       kind: "vocabulary",
       tagIds: [id],
       collectionId: id,
+      missingClassification: undefined,
       sort: "oldest",
       memorized: false,
       favorite: false,
@@ -22,17 +23,25 @@ describe("URL library filters", () => {
   it("ignores forged kind, sort and relationship IDs", () => {
     expect(
       readFilters(
-        new URLSearchParams("kind=bad&sort=bad&tag=bad&collection=bad"),
+        new URLSearchParams("kind=bad&sort=bad&tag=bad&collection=bad&missing=forged"),
       ),
     ).toEqual({
       search: "",
       kind: undefined,
       tagIds: [],
       collectionId: undefined,
+      missingClassification: undefined,
       sort: "newest",
       memorized: false,
       favorite: false,
     });
+  });
+  it("preserves each missing classification mode in the URL", () => {
+    for (const missing of ["either", "level", "topic", "both"]) {
+      const parsed = readFilters(new URLSearchParams({ missing, q: "漢字" }));
+      expect(parsed.missingClassification).toBe(missing);
+      expect(parsed.search).toBe("漢字");
+    }
   });
   it("bounds untrusted query text and tag count", () => {
     const params = new URLSearchParams({

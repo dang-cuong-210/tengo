@@ -182,6 +182,7 @@ export const libraryListSchema = z
     includeDeleted: z.boolean().default(false),
   })
   .strict();
+export const missingClassificationSchema = z.enum(["either", "level", "topic", "both"]);
 export const knowledgeListSchema = libraryListSchema.extend({
   kind: knowledgeKindSchema.optional(),
   search: z
@@ -195,6 +196,7 @@ export const knowledgeListSchema = libraryListSchema.extend({
   ascending: z.boolean().default(false),
   tagIds: z.array(libraryIdSchema).max(10).default([]),
   collectionId: libraryIdSchema.optional(),
+  missingClassification: missingClassificationSchema.optional(),
   memorized: z.boolean().default(false),
   favorite: z.boolean().default(false),
 });

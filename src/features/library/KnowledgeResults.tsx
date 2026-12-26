@@ -33,6 +33,7 @@ export function KnowledgeResults({
       ascending: filters.sort === "oldest",
       tagIds: filters.tagIds,
       collectionId: filters.collectionId,
+      missingClassification: filters.missingClassification,
       memorized: filters.memorized,
       favorite: filters.favorite,
       limit,
@@ -48,6 +49,7 @@ export function KnowledgeResults({
       search ?? "",
       filters.tagIds,
       filters.collectionId,
+      filters.missingClassification,
       filters.sort,
       filters.memorized,
       filters.favorite,
@@ -92,16 +94,20 @@ export function KnowledgeResults({
           title={
             search
               ? "Chưa tìm thấy kiến thức"
-              : filters.favorite
-                ? "Chưa có mục yêu thích"
-                : "Chưa có kiến thức"
+              : filters.missingClassification
+                ? "Không có mục nào thiếu phân loại"
+                : filters.favorite
+                  ? "Chưa có mục yêu thích"
+                  : "Chưa có kiến thức"
           }
           text={
             search
               ? "Thử một từ khóa hoặc cách đọc khác trong không gian hiện tại."
-              : filters.favorite
-                ? "Nhấn ngôi sao bên cạnh kiến thức để lưu vào đây."
-                : "Kiến thức được thêm vào danh mục này sẽ xuất hiện tại đây."
+              : filters.missingClassification
+                ? "Thử thay đổi bộ lọc để xem thêm kiến thức."
+                : filters.favorite
+                  ? "Nhấn ngôi sao bên cạnh kiến thức để lưu vào đây."
+                  : "Kiến thức được thêm vào danh mục này sẽ xuất hiện tại đây."
           }
         />
       )}

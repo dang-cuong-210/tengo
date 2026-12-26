@@ -57,9 +57,14 @@ export default function Library() {
       </header>
       <div className="metadata-actions">
         {!filters.favorite && !filters.memorized && (
-          <Link className="button" to="/library/category/all">
-            Chỉnh sửa hàng loạt
-          </Link>
+          <>
+            <Link className="button" to="/library/category/all">
+              Chỉnh sửa hàng loạt
+            </Link>
+            <Link className="button" to="/library?missing=either">
+              Chưa phân loại
+            </Link>
+          </>
         )}
         {(filters.memorized || filters.favorite) && (
           <Link className="button" to="/library">
@@ -87,6 +92,7 @@ export default function Library() {
       filters.kind ||
       filters.tagIds.length ||
       filters.collectionId ||
+      filters.missingClassification ||
       filters.sort !== "newest" ||
       filters.memorized ||
       filters.favorite ? (

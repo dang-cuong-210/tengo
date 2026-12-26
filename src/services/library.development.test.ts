@@ -258,6 +258,37 @@ it.skipIf(process.env.TENGO_LIVE_QA !== "1")(
       (await libraryService.collectionPage(ja, collection.id)).items[0].id,
     ).toBe(updated.id);
     pass("Detail reads real tags and collections; collection item ordering");
+    // Actual PostgREST anti-joins: ordinary tags don't count as a level,
+    // and classification filters compose with search and workspace isolation.
+    expect(
+      (await knowledgeService.list(ja, { missingClassification: "level" }))
+        .map((r) => r.id),
+    ).toContain(updated.id);
+    expect(
+      (await knowledgeService.list(ja, { missingClassification: "topic" }))
+        .map((r) => r.id),
+    ).not.toContain(updated.id);
+    const qaLevel = await tagService.create(ja, { name: "N5" });
+    await tagService.attach(ja, updated.id, qaLevel.id);
+    for (const missingClassification of ["level", "topic", "either", "both"] as const) {
+      expect(
+        (await knowledgeService.list(ja, { missingClassification })).map((r) => r.id),
+      ).not.toContain(updated.id);
+    }
+    const missingSearch = {
+      missingClassification: "either" as const,
+      search: "こもれ",
+      searchMode: "contains" as const,
+    };
+    expect(await knowledgeService.list(ja, missingSearch)).toEqual([]);
+    await tagService.softDelete(ja, qaLevel.id);
+    expect((await knowledgeService.list(ja, missingSearch)).map((r) => r.id)).toEqual([updated.id]);
+    expect(await knowledgeService.list(en, missingSearch)).toEqual([]);
+    current = b;
+    expect(await knowledgeService.list(ja, missingSearch)).toEqual([]);
+    current = a;
+    pass("Missing classification anti-joins before pagination, custom filters and JWT isolation");
+
     expect(
       (
         await knowledgeService.list(ja, {

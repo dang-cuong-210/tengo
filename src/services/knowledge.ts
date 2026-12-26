@@ -16,6 +16,9 @@ import {
 } from "./libraryScope";
 import { librarySearchFilter } from "./librarySearch";
 import type { KnowledgeKind, KnowledgeItemRow } from "../types/knowledge";
+// Match the existing bulk_knowledge_edit definition against normalized tag names.
+const classificationLevelPattern =
+  "^(n[1-5]|hsk[[:space:]]*[1-9]|[abc][12]|level[[:space:]]*:[[:space:]]*[^[:space:]].*)$";
 export const knowledgeService = {
   async counts(workspaceId: string): Promise<Record<KnowledgeKind, number>> {
     const { client, userId, languageId } = await libraryScope(workspaceId);
@@ -122,6 +125,7 @@ export const knowledgeService = {
       ascending,
       tagIds,
       collectionId,
+      missingClassification,
       favorite,
       memorized,
     } = knowledgeListSchema.parse(options);
@@ -131,6 +135,14 @@ export const knowledgeService = {
     const tags = [...new Set(tagIds)];
     const embeds = tags.map((_, i) => `filter_tag_${i}:knowledge_tags!inner()`);
     if (collectionId) embeds.push("filter_collection:collection_items!inner()");
+    const checkLevel = !!missingClassification && missingClassification !== "topic";
+    const checkTopic = !!missingClassification && missingClassification !== "level";
+    // Outer embeds support anti-joins. Inner nested parents ensure tombstoned
+    // tags/collections and ordinary (non-level) tags cannot count as classified.
+    if (checkLevel)
+      embeds.push("classification_level:knowledge_tags(tags!inner(id))");
+    if (checkTopic)
+      embeds.push("classification_topic:collection_items(collections!inner(id))");
     let query = client
       .from("knowledge_items")
       .select(["*", ...embeds].join(","))
@@ -149,14 +161,39 @@ export const knowledgeService = {
         .eq("filter_collection.user_id", userId)
         .eq("filter_collection.language_id", languageId)
         .is("filter_collection.deleted_at", null);
+    if (checkLevel)
+      query = query
+        .eq("classification_level.user_id", userId)
+        .eq("classification_level.language_id", languageId)
+        .is("classification_level.deleted_at", null)
+        .is("classification_level.tags.deleted_at", null)
+        .filter("classification_level.tags.normalized_name", "match", classificationLevelPattern);
+    if (checkTopic)
+      query = query
+        .eq("classification_topic.user_id", userId)
+        .eq("classification_topic.language_id", languageId)
+        .is("classification_topic.deleted_at", null)
+        .is("classification_topic.collections.deleted_at", null);
+    if (missingClassification !== "either") {
+      if (checkLevel) query = query.filter("classification_level", "is", "null");
+      if (checkTopic) query = query.filter("classification_topic", "is", "null");
+    }
     if (!includeDeleted) query = query.is("deleted_at", null);
     if (favorite) query = query.not("favorite_at", "is", null);
     if (memorized) query = query.not("memorized_at", "is", null);
     else if (!favorite) query = query.is("memorized_at", null);
     if (kind) query = query.eq("kind", kind);
-    if (search && searchMode === "contains")
+    const missingEither = "classification_level.is.null,classification_topic.is.null";
+    if (missingClassification === "either") {
+      // Use a single OR tree: missing either AND literal substring search.
+      query = query.or(
+        search && searchMode === "contains"
+          ? `and(or(${missingEither}),or(${librarySearchFilter(search)}))`
+          : missingEither,
+      );
+    } else if (search && searchMode === "contains")
       query = query.or(librarySearchFilter(search));
-    else if (search)
+    if (search && searchMode !== "contains")
       query = query.textSearch("search_vector", search, {
         config: "simple",
         type: "websearch",

@@ -49,6 +49,11 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
   });
   if (input.url !== filters.search)
     setInput({ url: filters.search, draft: filters.search });
+  const activeCount =
+    filters.tagIds.length +
+    Number(!!filters.collectionId) +
+    Number(!!filters.kind) +
+    Number(!!filters.missingClassification);
   const draft = input.draft;
   const setDraft = (draft: string) => setInput({ url: filters.search, draft });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -130,15 +135,26 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
           }}
         />
       </form>
+      {filters.missingClassification && (
+        <div className="metadata-actions">
+          <span>
+            {filters.missingClassification === "level"
+              ? "Chưa có cấp độ"
+              : filters.missingClassification === "topic"
+                ? "Chưa có chủ đề"
+                : filters.missingClassification === "both"
+                  ? "Thiếu cả hai"
+                  : "Thiếu cấp độ hoặc chủ đề"}
+          </span>
+          <button type="button" onClick={() => update("missing", "")}>
+            Bỏ lọc phân loại
+          </button>
+        </div>
+      )}
       <details className="library-filter-panel card">
         <summary>
           Bộ lọc & sắp xếp{" "}
-          {filters.tagIds.length +
-            Number(!!filters.collectionId) +
-            Number(!!filters.kind) >
-          0
-            ? `(${filters.tagIds.length + Number(!!filters.collectionId) + Number(!!filters.kind)})`
-            : ""}
+          {activeCount > 0 ? `(${activeCount})` : ""}
         </summary>
         <div className="library-filter-grid">
           {!fixedKind && (
@@ -157,6 +173,20 @@ export function LibraryFilters({ fixedKind = false }: { fixedKind?: boolean }) {
               </select>
             </label>
           )}
+          <label>
+            Tình trạng phân loại
+            <select
+              aria-label="Tình trạng phân loại"
+              value={filters.missingClassification ?? ""}
+              onChange={(e) => update("missing", e.target.value)}
+            >
+              <option value="">Tất cả</option>
+              <option value="either">Thiếu cấp độ hoặc chủ đề</option>
+              <option value="level">Chưa có cấp độ</option>
+              <option value="topic">Chưa có chủ đề</option>
+              <option value="both">Thiếu cả hai</option>
+            </select>
+          </label>
           <label>
             Sắp xếp
             <select

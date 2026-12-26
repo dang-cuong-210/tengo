@@ -196,6 +196,48 @@ describe("knowledge services at the HTTP boundary", () => {
     expect(q.get("limit")).toBe("30");
     expect(q.get("or")).toContain("漢字");
   });
+  it("filters missing classification before pagination with nested active parents", async () => {
+    await knowledgeService.list(workspace, {
+      missingClassification: "both",
+      kind: "vocabulary",
+      offset: 30,
+      limit: 30,
+    });
+    await knowledgeService.list(workspace, { missingClassification: "level" });
+    await knowledgeService.list(workspace, { missingClassification: "topic" });
+    await knowledgeService.list(workspace, {
+      missingClassification: "either",
+      search: "漢字",
+      searchMode: "contains",
+    });
+    const [both, level, topic, either] = rest();
+    for (const req of rest()) {
+      scoped(req);
+      expect(req.method).toBe("GET");
+      expect(req.url.searchParams.get("deleted_at")).toBe("is.null");
+    }
+    const params = both.url.searchParams;
+    expect(params.get("select")).toContain("classification_level:knowledge_tags(tags!inner(id))");
+    expect(params.get("select")).toContain("classification_topic:collection_items(collections!inner(id))");
+    for (const alias of ["classification_level", "classification_topic"]) {
+      expect(params.get(alias)).toBe("is.null");
+      expect(params.get(alias + ".user_id")).toBe("eq." + uid);
+      expect(params.get(alias + ".language_id")).toBe("eq." + workspace);
+      expect(params.get(alias + ".deleted_at")).toBe("is.null");
+    }
+    expect(params.get("classification_level.tags.deleted_at")).toBe("is.null");
+    expect(params.get("classification_level.tags.normalized_name")).toContain("match.^(n[1-5]");
+    expect(params.get("classification_topic.collections.deleted_at")).toBe("is.null");
+    expect(params.get("offset")).toBe("30");
+    expect(params.get("limit")).toBe("30");
+    expect(level.url.searchParams.has("classification_topic")).toBe(false);
+    expect(topic.url.searchParams.has("classification_level")).toBe(false);
+    expect(either.url.searchParams.get("classification_level")).toBeNull();
+    expect(either.url.searchParams.get("classification_topic")).toBeNull();
+    const logic = either.url.searchParams.get("or");
+    expect(logic).toContain("and(or(classification_level.is.null,classification_topic.is.null),or(");
+    expect(logic).toContain("漢字");
+  });
   it("rejects invalid relationship filters before any network request", async () => {
     await expect(
       knowledgeService.list(workspace, { tagIds: ["invalid"] }),
@@ -205,6 +247,9 @@ describe("knowledge services at the HTTP boundary", () => {
     ).rejects.toBeDefined();
     await expect(
       knowledgeService.list(workspace, { tagIds: Array(11).fill(id) }),
+    ).rejects.toBeDefined();
+    await expect(
+      knowledgeService.list(workspace, { missingClassification: "invalid" as never }),
     ).rejects.toBeDefined();
     expect(requests).toHaveLength(0);
   });
