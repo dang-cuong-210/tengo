@@ -8,6 +8,7 @@ import { tagService } from "./tags";
 import { collectionService } from "./collections";
 import { duplicateService } from "./duplicates";
 import { checkImportDuplicates, createImportBatch } from "./knowledgeImport";
+import { saveContentBatch } from "./bulkContent";
 import { KnowledgeDuplicateError } from "./libraryScope";
 const { getClient } = vi.hoisted(() => ({ getClient: vi.fn() }));
 vi.mock("../lib/supabase/client", () => ({ db: getClient }));
@@ -451,5 +452,45 @@ describe("batch knowledge import", () => {
     await expect(createImportBatch(workspace, [input])).rejects.toMatchObject({ code: "23505" });
     expect(rest()).toHaveLength(1);
     expect(rest()[0].method).toBe("POST");
+  });
+});
+
+describe("bulk content changes", () => {
+  const revision = "2026-12-09T01:02:03.123456+00:00";
+  const otherId = "55555555-5555-4555-8555-555555555555";
+  it("uses separate owner/workspace/revision-guarded PATCHes", async () => {
+    const outcome = await saveContentBatch(workspace, [
+      { id, input: { ...input, meaning: "new meaning", notes: "" }, updatedAt: revision },
+      { id: otherId, input: { ...input, title: "猫", notes: "" }, updatedAt: revision },
+    ]);
+    expect(outcome.map(row => row.status)).toEqual(["saved", "saved"]);
+    expect(rest()).toHaveLength(2);
+    for (const req of rest()) {
+      scoped(req);
+      expect(req.method).toBe("PATCH");
+      expect(req.url.searchParams.get("updated_at")).toBe("eq." + revision);
+      expect(req.url.searchParams.get("deleted_at")).toBe("is.null");
+      expect(req.body).not.toHaveProperty("favorite_at");
+      expect(req.body).not.toHaveProperty("memorized_at");
+    }
+  });
+  it("rejects invalid revisions before writing, and never retries a conflict", async () => {
+    await expect(saveContentBatch(workspace, [{ id, input: { ...input, notes: "" }, updatedAt: "" }])).rejects.toThrow();
+    expect(rest()).toHaveLength(0);
+    failure = { status: 406, code: "PGRST116" };
+    const outcome = await saveContentBatch(workspace, [{ id, input: { ...input, notes: "" }, updatedAt: revision }]);
+    expect(outcome[0]).toMatchObject({ status: "failed", message: expect.stringContaining("thay đổi") });
+    expect(rest()).toHaveLength(1);
+  });
+  it("does not send remaining writes when the editor scope closes", async () => {
+    const edit = { id, input: { ...input, notes: "" }, updatedAt: revision };
+    let checked = false;
+    const outcome = await saveContentBatch(workspace, [edit, { ...edit, id: otherId }], () => {
+      const allow = !checked;
+      checked = true;
+      return allow;
+    });
+    expect(outcome.map(row => row.status)).toEqual(["saved", "skipped"]);
+    expect(rest()).toHaveLength(1);
   });
 });

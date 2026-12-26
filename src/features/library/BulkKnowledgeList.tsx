@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ListChecks } from "lucide-react";
+import { ListChecks, Pencil } from "lucide-react";
+import { knowledgeService } from "../../services/knowledge";
+import { contentBatchLimit } from "../../services/bulkContent";
+import { BulkContentEditor } from "./BulkContentEditor";
 import {
   bulkActions,
   bulkKnowledgeEdit,
@@ -25,6 +28,7 @@ export function BulkKnowledgeList({
   const cache = useQueryClient();
   const metadata = useLibraryMetadata();
   const [active, setActive] = useState(false);
+  const [contentItems, setContentItems] = useState<KnowledgeItem[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [action, setAction] = useState<BulkAction>("level");
   const [target, setTarget] = useState("");
@@ -60,7 +64,18 @@ export function BulkKnowledgeList({
       ]);
     },
   });
-  const busy = save.isPending || selectAll.isPending;
+  const loadContent = useMutation({
+    mutationFn: async (ids: string[]) => {
+      if (!ids.length || ids.length > contentBatchLimit) throw new Error("Too many items");
+      const records = await knowledgeService.getMany(workspaceId, ids);
+      const map = new Map(records.map(item => [item.id, item]));
+      if (map.size !== ids.length || ids.some(id => !map.has(id))) throw new Error("Selection changed");
+      return ids.map(id => map.get(id)!);
+    },
+    onSuccess: (items) => setContentItems(items),
+    onError: () => setSelectionError("Không tải được tất cả mục đã chọn. Hãy kiểm tra lại lựa chọn."),
+  });
+  const busy = save.isPending || selectAll.isPending || loadContent.isPending;
   const visibleIds = [...new Set(items.map((item) => item.id))];
   const remainingVisible = visibleIds.filter((id) => !selected.includes(id));
   const choices = action.endsWith("_topic")
@@ -101,6 +116,15 @@ export function BulkKnowledgeList({
     setSelectionError("");
     save.reset();
   }
+  if (contentItems) return (
+    <BulkContentEditor items={contentItems} onClose={(saved) => {
+      setContentItems(null);
+      if (saved) {
+        cancel();
+        setNotice("Đã lưu nội dung " + saved + " mục.");
+      }
+    }} />
+  );
   return (
     <>
       {notice && (
@@ -166,6 +190,18 @@ export function BulkKnowledgeList({
             <small>Có mục đã chọn ở các trang chưa hiển thị.</small>
           )}
           {selectionError && <p role="alert">{selectionError}</p>}
+          <div className="metadata-actions">
+            <button type="button" disabled={busy || !selected.length || selected.length > contentBatchLimit}
+              onClick={() => {
+                setSelectionError("");
+                setConfirming(false);
+                loadContent.mutate([...selected]);
+              }}>
+              <Pencil size={17} aria-hidden="true" />
+              {loadContent.isPending ? "Đang tải…" : "Chỉnh nội dung"}
+            </button>
+          </div>
+          <small>Chỉnh nội dung tối đa {contentBatchLimit} mục mỗi lượt; phân loại tối đa 1.000 mục.</small>
           <div className="bulk-fields">
             <label>
               Thao tác

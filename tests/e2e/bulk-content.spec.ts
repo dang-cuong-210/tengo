@@ -1,0 +1,35 @@
+import { test, expect } from "@playwright/test";
+import { organizationFixture } from "./organizationFixture";
+
+test("edit two selected items, preserve attributes and preview before saving", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await organizationFixture(page);
+  await page.goto("/library/category/all");
+  await page.getByRole("button", { name: "Chọn nhiều", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Chọn: 漢字 日本", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Chọn: 中文 學", exact: true }).check();
+  await page.getByRole("button", { name: "Chỉnh nội dung", exact: true }).click();
+  await page.getByLabel("Nghĩa: 漢字 日本", { exact: true }).fill("Hán tự");
+  await page.getByLabel("Nghĩa: 中文 學", { exact: true }).fill("Trung văn");
+  await page.getByLabel("Trường chỉnh sửa").selectOption("notes");
+  await page.getByLabel("Ghi chú: 漢字 日本", { exact: true }).fill("Ôn ngày mai");
+  await page.getByLabel("Trường chỉnh sửa").selectOption("meaning");
+  await expect(page.getByLabel("Nghĩa: 漢字 日本", { exact: true })).toHaveValue("Hán tự");
+  await page.getByLabel("Tìm nội dung").fill("Trung");
+  await page.getByLabel("Thay bằng").fill("Tiếng Trung");
+  await page.getByRole("button", { name: "Thay thế trong 1 mục" }).click();
+  await expect(page.getByLabel("Nghĩa: 中文 學", { exact: true })).toHaveValue("Tiếng Trung văn");
+  await page.getByRole("button", { name: "Xem trước 2 mục" }).click();
+  expect(state.requests.filter(req => req.method === "PATCH")).toHaveLength(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Xác nhận lưu 2 mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã lưu 2/2 mục.");
+  expect(state.first.meaning).toBe("Hán tự");
+  expect(state.first.notes).toBe("Ôn ngày mai");
+  expect(state.first.attributes).toEqual({ reading: "漢字 日本" });
+  expect(state.tables.knowledge_items[1].meaning).toBe("Tiếng Trung văn");
+  expect(state.tables.knowledge_items[2].meaning).toBe("tiếng Anh");
+  const writes = state.requests.filter(req => req.method === "PATCH");
+  expect(writes).toHaveLength(2);
+  expect(writes.every(req => req.url.searchParams.has("updated_at"))).toBe(true);
+});
