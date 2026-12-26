@@ -56,6 +56,7 @@ export default function Library() {
         </div>
       </header>
       <div className="metadata-actions">
+        <Link className="button" to={{ pathname: "/library/export", search: params.toString() }}>Xuất thư viện</Link>
         {!filters.favorite && !filters.memorized && (
           <>
             <Link className="button" to="/library/import">

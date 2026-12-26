@@ -157,6 +157,17 @@ describe("knowledge services at the HTTP boundary", () => {
     expect(ordinary.url.searchParams.get("favorite_at")).toBeNull();
   });
 
+  it("includes remembered records only when explicitly requested for export", async () => {
+    await knowledgeService.list(workspace, { includeMemorized: true });
+    await knowledgeService.list(workspace, { includeMemorized: true, memorized: true });
+    await knowledgeService.list(workspace);
+    const [all, remembered, ordinary] = rest();
+    for (const req of rest()) { scoped(req); expect(req.method).toBe("GET"); expect(req.url.searchParams.get("deleted_at")).toBe("is.null"); }
+    expect(all.url.searchParams.get("memorized_at")).toBeNull();
+    expect(remembered.url.searchParams.get("memorized_at")).toBe("not.is.null");
+    expect(ordinary.url.searchParams.get("memorized_at")).toBe("is.null");
+  });
+
   it("conditions editor writes on the original server revision without dropping ownership guards", async () => {
     const version = "2026-12-09T01:02:03.123456+00:00";
     await knowledgeService.update(workspace, id, input, version);

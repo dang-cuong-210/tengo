@@ -2018,3 +2018,19 @@ code {
   .knowledge-import { padding: 12px; }
   .knowledge-import .metadata-actions > button { width: 100%; }
 }
+
+/* Read-only library export */
+.knowledge-export { display: grid; gap: 18px; min-width: 0; }
+.export-fields { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; min-width: 0; }
+.export-fields label { display: grid; gap: 6px; min-width: 0; }
+.export-fields select { min-height: 44px; font-size: 16px; max-width: 100%; width: 100%; min-width: 0; }
+.export-fields .export-filter { display: flex; align-items: center; gap: 8px; }
+.export-filter input { width: 20px; height: 20px; flex: none; }
+.export-note { color: var(--muted); font-size: .9rem; display: grid; gap: 8px; }
+.export-note p, .knowledge-export [role="status"] p { margin: 0; }
+.knowledge-export button { min-height: 44px; }
+.export-error { color: var(--danger, #b83b36); overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .export-fields { grid-template-columns: 1fr; }
+  .knowledge-export .metadata-actions > button { width: 100%; }
+}

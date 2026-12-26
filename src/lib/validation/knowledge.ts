@@ -198,6 +198,7 @@ export const knowledgeListSchema = libraryListSchema.extend({
   collectionId: libraryIdSchema.optional(),
   missingClassification: missingClassificationSchema.optional(),
   memorized: z.boolean().default(false),
+  includeMemorized: z.boolean().default(false),
   favorite: z.boolean().default(false),
 });
 export type KnowledgeListOptions = z.input<typeof knowledgeListSchema>;

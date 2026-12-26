@@ -1,5 +1,5 @@
 import { LibraryFilters } from "./LibraryFilters";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { knowledgeKindSchema } from "../../lib/validation/knowledge";
 import { categories } from "./catalog";
@@ -7,6 +7,7 @@ import { KnowledgeResults } from "./KnowledgeResults";
 import { LibraryBack, LibraryEmpty } from "./LibraryUI";
 export default function CategoryView() {
   const { kind } = useParams();
+  const [params] = useSearchParams();
   const parsed = knowledgeKindSchema.safeParse(kind);
   if (kind !== "all" && !parsed.success)
     return (
@@ -18,6 +19,8 @@ export default function CategoryView() {
         />
       </>
     );
+  const exportParams = new URLSearchParams(params);
+  if (parsed.success) exportParams.set("kind", parsed.data);
   return (
     <>
       <LibraryBack />
@@ -42,6 +45,7 @@ export default function CategoryView() {
         </Link>
       </header>
       <div className="metadata-actions">
+        <Link className="button" to={{ pathname: "/library/export", search: exportParams.toString() }}>Xuất thư viện</Link>
         <Link className="button" to={parsed.success ? `/library/import?kind=${parsed.data}` : "/library/import"}>
           Nhập Excel/CSV
         </Link>

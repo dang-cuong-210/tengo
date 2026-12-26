@@ -36,6 +36,8 @@ export async function organizationFixture(page: Page) {
     meaning,
     notes: "",
     kind: "vocabulary",
+    memorized_at: null,
+    favorite_at: null,
     attributes: { reading: title },
     normalized_title: canonical(title),
     search_vector: "",
@@ -121,10 +123,12 @@ export async function organizationFixture(page: Page) {
       [...url.searchParams].every(([key, value]) => {
         if (key.includes(".")) return true;
         if (value.startsWith("eq.")) return String(row[key]) === value.slice(3);
-        if (key === "deleted_at")
-          return value === "is.null" ? !row.deleted_at : !!row.deleted_at;
-        if (key === "id" && value.startsWith("in."))
-          return value.slice(4, -1).split(",").includes(row.id);
+        if (["deleted_at", "memorized_at", "favorite_at"].includes(key)) {
+          if (value === "is.null") return row[key] == null;
+          if (value === "not.is.null") return row[key] != null;
+        }
+        if (value.startsWith("in."))
+          return value.slice(4, -1).split(",").includes(String(row[key]));
         return true;
       });
     let data = tables[table].filter(matches);

@@ -128,6 +128,7 @@ export const knowledgeService = {
       missingClassification,
       favorite,
       memorized,
+      includeMemorized,
     } = knowledgeListSchema.parse(options);
     const { client, userId, languageId } = await libraryScope(workspaceId);
     // Empty inner embeds constrain the parent before pagination. One alias per
@@ -181,7 +182,7 @@ export const knowledgeService = {
     if (!includeDeleted) query = query.is("deleted_at", null);
     if (favorite) query = query.not("favorite_at", "is", null);
     if (memorized) query = query.not("memorized_at", "is", null);
-    else if (!favorite) query = query.is("memorized_at", null);
+    else if (!favorite && !includeMemorized) query = query.is("memorized_at", null);
     if (kind) query = query.eq("kind", kind);
     const missingEither = "classification_level.is.null,classification_topic.is.null";
     if (missingClassification === "either") {
