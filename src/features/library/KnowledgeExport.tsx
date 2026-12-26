@@ -129,7 +129,7 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
       <div className="export-note">
         {format === "json" ? <>
           <p>Giữ toàn bộ ví dụ, ghi chú, cấp độ, tags, chủ đề và trạng thái đã nhớ/yêu thích.</p>
-          <p><Link to="/library/restore">Khôi phục bản sao JSON</Link> · không gồm lịch sử FSRS.</p>
+          <p><Link to="/library/restore">Khôi phục bản sao JSON</Link> · <Link to="/library/history-export">Sao lưu lịch sử học FSRS</Link> riêng.</p>
         </> : <>
           <p>CSV dùng cùng các cột với mẫu nhập Excel/CSV. Chỉ giữ ví dụ đầu tiên, không gồm phân loại hay trạng thái học. Ký tự có thể chạy công thức được thêm dấu nháy để bảo vệ khi mở Excel.</p>
           <p>Khi nhập lại, hãy chia thành tối đa 200 mục và 1 MB mỗi tệp.</p>

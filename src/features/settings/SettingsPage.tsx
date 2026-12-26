@@ -1,6 +1,6 @@
 import { SpeechSettings } from "../speech/SpeechSettings";
 import { Link } from "react-router-dom";
-import { Languages, UserRound, ArrowUpRight } from "lucide-react";
+import { Languages, UserRound, ArrowUpRight, Download } from "lucide-react";
 import { Form } from "../../components/ui/Form";
 import { useWorkspace, useWorkspaceAction } from "../../hooks/useWorkspace";
 import { workspaceService } from "../../services/workspace";
@@ -46,13 +46,22 @@ export function SettingsPage() {
             <p className="muted">Cài đặt được đồng bộ với tài khoản.</p>
           </Form>
         </section>
+        <section className="card stack">
+          <h2>Sao lưu dữ liệu</h2>
+          <Link className="settings-link" to="/library/export">
+            <Download size={20} /> Xuất thư viện <ArrowUpRight size={18} />
+          </Link>
+          <Link className="settings-link" to="/library/history-export">
+            <Download size={20} /> Sao lưu lịch sử học <ArrowUpRight size={18} />
+          </Link>
+        </section>
         <SpeechSettings
           languages={data?.languages ?? []}
           activeId={data?.settings.active_language_id}
         />
         <section className="card stack">
           <h2>Sắp ra mắt</h2>
-          {["FSRS", "AI configuration", "Notifications", "Import / Export"].map(
+          {["Tùy chỉnh FSRS", "AI Tutor", "Thông báo", "Khôi phục lịch sử FSRS"].map(
             (s) => (
               <div className="future-row" key={s}>
                 <span>{s}</span>

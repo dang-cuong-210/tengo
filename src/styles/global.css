@@ -2070,3 +2070,7 @@ code {
 .restore-preview li span { color:var(--muted); font-size:.8rem; flex-shrink:0; }
 .restore-progress { display:grid; gap:8px; }
 .restore-progress progress { width:100%; accent-color:var(--primary); }
+
+.history-export-counts { margin: 12px 0; display: grid; gap: 8px; }
+.history-export-counts > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.history-export-counts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
