@@ -61,6 +61,8 @@ export function BulkKnowledgeList({
     },
   });
   const busy = save.isPending || selectAll.isPending;
+  const visibleIds = [...new Set(items.map((item) => item.id))];
+  const remainingVisible = visibleIds.filter((id) => !selected.includes(id));
   const choices = action.endsWith("_topic")
     ? (metadata.data?.collections.map((c) => ({ id: c.id, name: c.name })) ??
       [])
@@ -73,13 +75,24 @@ export function BulkKnowledgeList({
     setConfirming(false);
     setNotice("");
     setSelectionError("");
+    save.reset();
+    if (!selected.includes(id) && selected.length >= bulkLimit) {
+      setSelectionError("Tối đa 1.000 mục mỗi lần. Hãy bỏ chọn một số mục.");
+      return;
+    }
     setSelected((ids) =>
-      ids.includes(id)
-        ? ids.filter((x) => x !== id)
-        : ids.length < bulkLimit
-          ? [...ids, id]
-          : ids,
+      ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
     );
+  }
+  function selectVisible() {
+    setConfirming(false);
+    setSelectionError("");
+    save.reset();
+    if (selected.length + remainingVisible.length > bulkLimit) {
+      setSelectionError("Tối đa 1.000 mục mỗi lần. Hãy bỏ chọn một số mục.");
+      return;
+    }
+    setSelected((ids) => [...new Set([...ids, ...visibleIds])]);
   }
   function cancel() {
     setActive(false);
@@ -119,9 +132,18 @@ export function BulkKnowledgeList({
           <div className="metadata-actions">
             <button
               type="button"
+              disabled={busy || !remainingVisible.length}
+              onClick={selectVisible}
+            >
+              Chọn mục đang hiển thị ({visibleIds.length})
+            </button>
+            <button
+              type="button"
               disabled={busy || !items.length}
               onClick={() => {
                 setSelectionError("");
+                setConfirming(false);
+                save.reset();
                 selectAll.mutate();
               }}
             >
@@ -133,6 +155,8 @@ export function BulkKnowledgeList({
               onClick={() => {
                 setSelected([]);
                 setConfirming(false);
+                setSelectionError("");
+                save.reset();
               }}
             >
               Bỏ chọn tất cả
@@ -146,6 +170,7 @@ export function BulkKnowledgeList({
             <label>
               Thao tác
               <select
+                aria-label="Thao tác"
                 disabled={busy}
                 value={action}
                 onChange={(e) => {
@@ -170,11 +195,19 @@ export function BulkKnowledgeList({
                     ? "Chủ đề"
                     : "Tag"}
                 <select
+                  aria-label={
+                    action === "level"
+                      ? "Cấp độ mới"
+                      : action.endsWith("_topic")
+                        ? "Chủ đề"
+                        : "Tag"
+                  }
                   disabled={busy || metadata.isPending || metadata.isError}
                   value={target}
                   onChange={(e) => {
                     setTarget(e.target.value);
                     setConfirming(false);
+                    save.reset();
                   }}
                 >
                   <option value="">Chọn…</option>
