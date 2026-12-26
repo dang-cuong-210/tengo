@@ -59,7 +59,7 @@ export default function Library() {
         {!filters.favorite && !filters.memorized && (
           <>
             <Link className="button" to="/library/import">
-              Nhập CSV
+              Nhập Excel/CSV
             </Link>
             <Link className="button" to="/library/category/all">
               Chỉnh sửa hàng loạt

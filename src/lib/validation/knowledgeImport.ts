@@ -44,7 +44,7 @@ export type ImportRow = {
   duplicate?: boolean;
 };
 
-type RecordRow = { line: number; cells: string[] };
+export type ImportRecord = { line: number; cells: string[] };
 
 function delimiterFor(text: string) {
   const counts = { ",": 0, ";": 0, "\t": 0 };
@@ -66,14 +66,14 @@ function delimiterFor(text: string) {
 }
 
 // Strict CSV quoting, CRLF, embedded newlines, escaped quotes, and TSV.
-function records(source: string): RecordRow[] {
+function records(source: string): ImportRecord[] {
   if (new TextEncoder().encode(source).length > importByteLimit)
     throw new Error("Tệp quá lớn (tối đa 1 MB).");
   if (source.includes("\0"))
     throw new Error("Tệp có ký tự không hợp lệ. Hãy lưu lại dưới dạng CSV UTF-8.");
   const text = source.replace(/^\uFEFF/, "");
   const delimiter = delimiterFor(text.replace(/^(?:[ \t]*(?:\r\n|\r|\n))+/, ""));
-  const result: RecordRow[] = [];
+  const result: ImportRecord[] = [];
   let cells: string[] = [];
   let cell = "";
   let line = 1;
@@ -169,7 +169,12 @@ export function importTemplate(kind: KnowledgeKind) {
 }
 
 export function parseImport(source: string, kind: KnowledgeKind): ImportRow[] {
-  const [header, ...rows] = records(source);
+  return parseImportRecords(records(source), kind);
+}
+
+export function parseImportRecords(data: ImportRecord[], kind: KnowledgeKind): ImportRow[] {
+  if (data.length > importRowLimit + 1) throw new Error("Tối đa 200 mục mỗi lần nhập; hãy chia tệp.");
+  const [header, ...rows] = data;
   if (!header) throw new Error("Hãy nhập tiêu đề cột và ít nhất một dòng dữ liệu.");
   const columns = header.cells.map((value) => value.trim().toLowerCase());
   const spec = importColumns[kind];

@@ -2004,3 +2004,17 @@ code {
   .bulk-replace { grid-template-columns: minmax(0, 1fr); }
   .bulk-content { padding: 12px; }
 }
+
+.knowledge-import .metadata-actions button,
+.knowledge-import > label select,
+.import-workbook select { min-height: 44px; }
+.knowledge-import textarea { min-width: 0; width: 100%; resize: vertical; }
+.import-workbook { display: grid; gap: 8px; min-width: 0; }
+.import-workbook label { display: grid; gap: 6px; min-width: 0; }
+.import-workbook select { font-size: 16px; min-width: 0; max-width: 100%; width: 100%; }
+.import-filename { overflow-wrap: anywhere; color: var(--muted); }
+.import-meaning { overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 520px) {
+  .knowledge-import { padding: 12px; }
+  .knowledge-import .metadata-actions > button { width: 100%; }
+}

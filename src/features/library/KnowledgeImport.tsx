@@ -13,8 +13,11 @@ import {
   importColumns,
   importTemplate,
   parseImport,
+  parseImportRecords,
+  type ImportRecord,
   type ImportRow,
 } from "../../lib/validation/knowledgeImport";
+import { readExcelWorkbook, type ExcelWorkbook } from "../../lib/validation/xlsxImport";
 import { checkImportDuplicates, createImportBatch } from "../../services/knowledgeImport";
 import { useLibraryContext } from "./LibraryLayout";
 import { LibraryBack } from "./LibraryUI";
@@ -40,6 +43,10 @@ export default function KnowledgeImport() {
   const initial = knowledgeKindSchema.safeParse(params.get("kind"));
   const [kind, setKind] = useState<KnowledgeKind>(initial.success ? initial.data : "vocabulary");
   const [source, setSource] = useState("");
+  const [workbook, setWorkbook] = useState<ExcelWorkbook | null>(null);
+  const [workbookName, setWorkbookName] = useState("");
+  const [selectedSheet, setSelectedSheet] = useState("");
+  const [excelRecords, setExcelRecords] = useState<ImportRecord[] | null>(null);
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
@@ -68,6 +75,10 @@ export default function KnowledgeImport() {
       setSaved(count);
       setRows(null);
       setSource("");
+      setWorkbook(null);
+      setWorkbookName("");
+      setSelectedSheet("");
+      setExcelRecords(null);
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["library", userId, workspaceId] }),
         cache.invalidateQueries({ queryKey: ["practice", userId, workspaceId] }),
@@ -99,10 +110,23 @@ export default function KnowledgeImport() {
   function preview() {
     resetPreview();
     try {
-      check.mutate(parseImport(source, kind));
+      check.mutate(excelRecords ? parseImportRecords(excelRecords, kind) : parseImport(source, kind));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Dữ liệu không hợp lệ.");
     }
+  }
+
+  async function loadSheet(book: ExcelWorkbook, id: string) {
+    setSelectedSheet(id);
+    setSource("");
+    setExcelRecords(null);
+    const data = await book.readSheet(id);
+    setSource(data.csv);
+    setExcelRecords(data.records);
+  }
+  function fileError(problem: unknown) {
+    if (problem instanceof Error && !(problem instanceof TypeError) && problem.name !== "SyntaxError") return problem.message;
+    return "Không đọc được tệp. Hãy sử dụng Excel .xlsx hoặc CSV UTF-8.";
   }
 
   return (
@@ -111,10 +135,10 @@ export default function KnowledgeImport() {
       <header className="library-heading">
         <div>
           <h1>Nhập kiến thức</h1>
-          <p>Không gian {language.name} · CSV hoặc dữ liệu sao chép từ Excel.</p>
+          <p>Không gian {language.name} · Excel (.xlsx), CSV hoặc dữ liệu dán từ bảng tính.</p>
         </div>
       </header>
-      <section className="card metadata-form" aria-label="Nguồn dữ liệu">
+      <section className="card metadata-form knowledge-import" aria-label="Nguồn dữ liệu">
         <label>
           Loại kiến thức
           <select aria-label="Loại kiến thức" value={kind} disabled={busy}
@@ -135,9 +159,9 @@ export default function KnowledgeImport() {
         <small>Cột bắt buộc: {columns.required.join(", ")}. Các cột tùy chọn có trong mẫu.</small>
         <small>Dùng dấu | để ngăn cách nhiều âm On/Kun, từ loại hoặc bộ thủ.</small>
         <label>
-          <span><FileUp size={18} aria-hidden="true" /> Chọn tệp CSV/TSV</span>
-          <input type="file" aria-label="Chọn tệp CSV/TSV"
-            accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+          <span><FileUp size={18} aria-hidden="true" /> Chọn tệp Excel/CSV/TSV</span>
+          <input type="file" aria-label="Chọn tệp Excel/CSV/TSV"
+            accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values,text/plain"
             disabled={busy}
             onChange={async (event) => {
               const file = event.currentTarget.files?.[0];
@@ -145,31 +169,65 @@ export default function KnowledgeImport() {
               if (!file) return;
               resetPreview();
               setSource("");
+              setWorkbook(null);
+              setWorkbookName("");
+              setSelectedSheet("");
+              setExcelRecords(null);
               if (file.size > importByteLimit) {
                 setError("Tệp quá lớn (tối đa 1 MB).");
                 return;
               }
-              if (/\.xlsx?$/i.test(file.name)) {
-                setError("Hãy lưu tệp Excel dưới dạng CSV UTF-8 trước khi nhập.");
+              if (/\.(xls|xlsm|xlsb)$/i.test(file.name)) {
+                setError("Hãy lưu tệp dưới dạng Excel .xlsx hoặc CSV UTF-8.");
                 return;
               }
               setReading(true);
               try {
-                setSource(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
-              } catch {
-                setError("Không đọc được tệp. Hãy sử dụng CSV UTF-8.");
+                const bytes = await file.arrayBuffer();
+                if (/\.xlsx$/i.test(file.name)) {
+                  const book = await readExcelWorkbook(bytes);
+                  setWorkbook(book);
+                  setWorkbookName(file.name);
+                  await loadSheet(book, book.sheets[0].id);
+                } else {
+                  setSource(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+                }
+              } catch (problem) {
+                setError(fileError(problem));
               } finally {
                 setReading(false);
               }
             }} />
         </label>
+        {workbook && (
+          <div className="import-workbook">
+            <small className="import-filename">{workbookName}</small>
+            <label>
+              Trang tính
+              <select aria-label="Trang tính" value={selectedSheet} disabled={busy}
+                onChange={async (event) => {
+                  const id = event.target.value;
+                  if (!excelRecords && source.trim() && !window.confirm("Đổi trang tính sẽ bỏ dữ liệu đang chỉnh. Tiếp tục?")) return;
+                  resetPreview();
+                  setReading(true);
+                  try { await loadSheet(workbook, id); }
+                  catch (problem) { setError(fileError(problem)); }
+                  finally { setReading(false); }
+                }}>
+                {workbook.sheets.map(sheet => <option key={sheet.id} value={sheet.id}>{sheet.name}</option>)}
+              </select>
+            </label>
+            <small>Chỉ đọc giá trị trong một trang tính. Không chạy công thức; file được đọc ngay trên thiết bị.</small>
+          </div>
+        )}
+        {reading && <p role="status">Đang đọc tệp…</p>}
         <label>
           Dữ liệu (hoặc dán từ Excel)
           <textarea aria-label="Dữ liệu nhập" value={source} disabled={busy}
             maxLength={importByteLimit}
             rows={8}
             placeholder={importTemplate(kind).replace(/^\uFEFF/, "").trimEnd()}
-            onChange={(event) => { setSource(event.target.value); resetPreview(); }} />
+            onChange={(event) => { setSource(event.target.value); setExcelRecords(null); resetPreview(); }} />
         </label>
         <small>Tối đa {importRowLimit} mục và 1 MB mỗi lượt. Không ghi đè kiến thức đã có.</small>
         {error && <p role="alert" className="error">{error}</p>}
@@ -194,6 +252,7 @@ export default function KnowledgeImport() {
             {rows.map((row) => (
               <li key={row.line}>
                 <strong>Dòng {row.line}: {row.title || "(Trống)"}</strong>
+                {row.input?.meaning && <span className="import-meaning">{row.input.meaning}</span>}
                 <small>{row.input ? "Sẵn sàng nhập" : row.issue}</small>
               </li>
             ))}
