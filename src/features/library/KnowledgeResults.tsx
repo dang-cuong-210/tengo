@@ -3,7 +3,7 @@ import { bulkLimit } from "../../services/bulkKnowledge";
 import { useSearchParams } from "react-router-dom";
 import { readFilters } from "./filters";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { knowledgeService } from "../../services/knowledge";
+import { knowledgeResultQuery } from "./resultQueries";
 import type { KnowledgeKind } from "../../types/knowledge";
 import { useLibraryContext } from "./LibraryLayout";
 import {
@@ -23,42 +23,9 @@ export function KnowledgeResults({
     filters = readFilters(params);
   const kind = initialKind ?? filters.kind,
     search = initialSearch ?? filters.search;
-  const { userId, workspaceId } = useLibraryContext();
-  const fetchPage = (offset: number, limit: number) =>
-    knowledgeService.list(workspaceId, {
-      kind,
-      search,
-      searchMode: "contains",
-      sortBy: filters.sort === "updated" ? "updated_at" : "created_at",
-      ascending: filters.sort === "oldest",
-      tagIds: filters.tagIds,
-      collectionId: filters.collectionId,
-      missingClassification: filters.missingClassification,
-      memorized: filters.memorized,
-      favorite: filters.favorite,
-      limit,
-      offset,
-    });
-  const query = useInfiniteQuery({
-    queryKey: [
-      "library",
-      userId,
-      workspaceId,
-      "items",
-      kind ?? "all",
-      search ?? "",
-      filters.tagIds,
-      filters.collectionId,
-      filters.missingClassification,
-      filters.sort,
-      filters.memorized,
-      filters.favorite,
-    ],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => fetchPage(pageParam, 30),
-    getNextPageParam: (last, pages) =>
-      last.length === 30 ? pages.length * 30 : undefined,
-  });
+  const scope = useLibraryContext(), { workspaceId } = scope;
+  const { fetchPage, options } = knowledgeResultQuery(scope, kind, filters, search);
+  const query = useInfiniteQuery(options);
   if (query.isPending) return <LibraryLoading />;
   if (query.isError && !query.data)
     return (

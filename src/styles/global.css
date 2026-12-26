@@ -2034,3 +2034,24 @@ code {
   .export-fields { grid-template-columns: 1fr; }
   .knowledge-export .metadata-actions > button { width: 100%; }
 }
+
+/* Swipeable read-only knowledge details; native vertical scrolling and zoom stay available. */
+.knowledge-slide-nav {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);
+  gap: 8px; align-items: center; min-width: 0;
+}
+.knowledge-slide-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 8px; min-width: 0; }
+.knowledge-slide-nav button svg { flex: none; }
+.knowledge-slide-position { text-align: center; display: grid; gap: 2px; line-height: 1.25; min-width: 0; font-variant-numeric: tabular-nums; }
+.knowledge-slide-position small, .knowledge-slide-notice { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.knowledge-swipe-area { touch-action: pan-y pinch-zoom; min-width: 0; }
+.slide-enter-next { animation: tengo-slide-next 160ms ease-out both; }
+.slide-enter-previous { animation: tengo-slide-previous 160ms ease-out both; }
+@keyframes tengo-slide-next { from { opacity: .4; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes tengo-slide-previous { from { opacity: .4; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .slide-enter-next, .slide-enter-previous { animation: none; }
+}
+@media (max-width: 360px) {
+  .knowledge-slide-nav button { font-size: .8rem; gap: 2px; padding: 6px; }
+}

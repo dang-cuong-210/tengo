@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 
 import { collectionService } from "../../services/collections";
-import { libraryService } from "../../services/library";
+import { collectionResultQuery } from "./resultQueries";
 import { libraryIdSchema } from "../../lib/validation/knowledge";
 import { useLibraryContext } from "./LibraryLayout";
 import {
@@ -28,12 +28,7 @@ export function CollectionView() {
     enabled: valid,
   });
   const query = useInfiniteQuery({
-    queryKey: ["library", userId, workspaceId, "collection-items", id],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) =>
-      libraryService.collectionPage(workspaceId, id!, pageParam),
-    getNextPageParam: (last, pages) =>
-      last.hasMore ? pages.length * 30 : undefined,
+    ...collectionResultQuery({ userId, workspaceId }, id ?? ""),
     enabled: valid && collection.isSuccess,
   });
   const back = <LibraryBack to="/library/collections">Bộ sưu tập</LibraryBack>;

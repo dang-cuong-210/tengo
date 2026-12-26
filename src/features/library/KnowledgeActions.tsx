@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
 import type { KnowledgeItem } from "../../types/knowledge";
@@ -12,6 +12,7 @@ export function KnowledgeActions({ item }: { item: KnowledgeItem }) {
   const { userId, workspaceId } = useLibraryContext(),
     cache = useQueryClient(),
     navigate = useNavigate(),
+    location = useLocation(),
     dialog = useRef<HTMLDialogElement>(null),
     mounted = useRef(true);
   const [error, setError] = useState<unknown>(null);
@@ -48,7 +49,7 @@ export function KnowledgeActions({ item }: { item: KnowledgeItem }) {
     <div className="knowledge-actions">
       <FavoriteButton item={item} />
       <MemorizeButton item={item} />
-      <Link className="button" to={`/library/items/${item.id}/edit`}>
+      <Link className="button" to={`/library/items/${item.id}/edit`} state={location.state}>
         <Pencil size={16} aria-hidden="true" />
         Chỉnh sửa
       </Link>

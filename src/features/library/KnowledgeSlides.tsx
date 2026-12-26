@@ -1,0 +1,161 @@
+import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { libraryService } from "../../services/library";
+import { useLibraryContext } from "./LibraryLayout";
+import { readFilters } from "./filters";
+import { collectionResultQuery, knowledgeResultQuery } from "./resultQueries";
+import { adjacentId, slideIds, slideSource, slideWindow, swipeDirection, type SlideGesture } from "./slideNavigation";
+
+const emptyFilters = readFilters(new URLSearchParams());
+
+export function KnowledgeSlides({itemId, children}: {itemId: string; children: ReactNode}) {
+  const location = useLocation();
+  const source = slideSource(location.state?.libraryReturn);
+  if (!source) return <>{children}</>;
+  return <SlideViewer key={itemId} itemId={itemId} source={source}>{children}</SlideViewer>;
+}
+
+function SlideViewer({itemId, children, source}: {
+  itemId: string; children: ReactNode; source: NonNullable<ReturnType<typeof slideSource>>;
+}) {
+  const scope = useLibraryContext(), {userId, workspaceId} = scope;
+  const location = useLocation(), navigate = useNavigate(), cache = useQueryClient();
+  const itemsQuery = useInfiniteQuery({
+    ...knowledgeResultQuery(scope, source.type === "items" ? source.kind : undefined,
+      source.type === "items" ? source.filters : emptyFilters).options,
+    enabled: source.type === "items", staleTime: 15000,
+  });
+  const collectionQuery = useInfiniteQuery({
+    ...collectionResultQuery(scope, source.type === "collection" ? source.id : ""),
+    enabled: source.type === "collection", staleTime: 15000,
+  });
+  const query = source.type === "items" ? itemsQuery : collectionQuery;
+  const ids = [...new Set((source.type === "items"
+    ? itemsQuery.data?.pages.flat() ?? []
+    : collectionQuery.data?.pages.flatMap(page => page.items) ?? []).map(item => item.id))];
+  const oldIds = slideIds(location.state?.librarySlideIds);
+  const index = ids.indexOf(itemId);
+  const prev = adjacentId(ids, itemId, -1, oldIds);
+  const next = adjacentId(ids, itemId, 1, oldIds);
+  const [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
+  const running = useRef(false), mounted = useRef(true), gesture = useRef<SlideGesture | null>(null);
+  const direction = location.state?.librarySlideDirection === "next" ? "next"
+    : location.state?.librarySlideDirection === "previous" ? "previous" : "";
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  // Preload only the next visible detail, not the whole library. Previous
+  // cards are already in the query cache after a swipe.
+  useEffect(() => {
+    if (!next) return;
+    void cache.prefetchQuery({
+      queryKey: ["library", userId, workspaceId, "detail", next],
+      queryFn: () => libraryService.detail(workspaceId, next),
+      staleTime: 15000,
+    });
+  }, [cache, next, userId, workspaceId]);
+
+  function open(id: string, step: -1 | 1, sequence: string[]) {
+    if (!mounted.current) return;
+    navigate("/library/items/" + id, {
+      replace: true,
+      state: {
+        libraryReturn: source.returnTo,
+        librarySlideIds: slideWindow(sequence, id),
+        librarySlideDirection: step === 1 ? "next" : "previous",
+      },
+    });
+    window.scrollTo({top: 0, behavior: "auto"});
+  }
+  async function move(step: -1 | 1) {
+    if (running.current || !mounted.current) return;
+    const neighbor = step === 1 ? next : prev;
+    if (neighbor) {
+      running.current = true;
+      open(neighbor, step, ids);
+      return;
+    }
+    if (step === -1 || !query.hasNextPage || index < 0) return;
+    running.current = true;
+    setBusy(true);
+    setNotice("");
+    try {
+      // Collection pages can contain only memorized/removed links. Limit one
+      // gesture to a few requests; another swipe can resume if more remain.
+      let more: boolean = true, sequence = ids;
+      for (let attempt = 0; attempt < 8 && more; attempt++) {
+        if (!mounted.current) return;
+        if (source.type === "items") {
+          const result = await itemsQuery.fetchNextPage();
+          if (result.isError) throw new Error("Load page failed");
+          sequence = [...new Set((result.data?.pages.flat() ?? []).map(item => item.id))];
+          more = !!result.hasNextPage;
+        } else {
+          const result = await collectionQuery.fetchNextPage();
+          if (result.isError) throw new Error("Load page failed");
+          sequence = [...new Set((result.data?.pages.flatMap(page => page.items) ?? []).map(item => item.id))];
+          more = !!result.hasNextPage;
+        }
+        if (!mounted.current) return;
+        const target = adjacentId(sequence, itemId, 1, oldIds);
+        if (target) { open(target, 1, sequence); return; }
+      }
+      if (mounted.current) setNotice(more ? "Chưa có mục tiếp theo ở các trang vừa tải. Vuốt lần nữa để tiếp tục." : "Bạn đã đến cuối danh sách.");
+    } catch {
+      if (mounted.current) setNotice("Chưa tải được từ tiếp theo. Hãy thử lại.");
+    } finally {
+      if (mounted.current) { running.current = false; setBusy(false); }
+    }
+  }
+  function touchStart(event: TouchEvent<HTMLDivElement>) {
+    gesture.current = null;
+    if (running.current || event.touches.length !== 1) return;
+    if (event.target instanceof Element && event.target.closest("button,a,input,textarea,select,label,summary,[role=button],[contenteditable=true]")) return;
+    const touch = event.touches[0];
+    // Keep iOS edge swipe (browser history) and pinch gestures native.
+    if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return;
+    gesture.current = { x: touch.clientX, y: touch.clientY, time: Date.now(), id: touch.identifier };
+  }
+  function touchMove(event: TouchEvent<HTMLDivElement>) {
+    const start = gesture.current;
+    if (!start) return;
+    if (event.touches.length !== 1 || event.touches[0].identifier !== start.id) { gesture.current = null; return; }
+    const touch = event.touches[0], dx = Math.abs(touch.clientX - start.x), dy = Math.abs(touch.clientY - start.y);
+    if (dy > 16 && dy > dx * 1.2) start.cancelled = true;
+  }
+  function touchEnd(event: TouchEvent<HTMLDivElement>) {
+    const start = gesture.current;
+    gesture.current = null;
+    if (!start || event.touches.length || window.getSelection()?.toString()) return;
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === start.id);
+    if (!touch) return;
+    const step = swipeDirection(start, touch.clientX, touch.clientY, Date.now());
+    if (step) void move(step);
+  }
+
+  return <>
+    <nav className="knowledge-slide-nav" aria-label="Chuyển kiến thức">
+      <button type="button" onClick={() => void move(-1)} aria-label="Mục trước" disabled={busy || !prev}>
+        <ChevronLeft size={21} aria-hidden="true" /><span>Trước</span>
+      </button>
+      <div className="knowledge-slide-position" aria-live="polite">
+        {query.isPending ? <span>Đang tải danh sách…</span> : index >= 0 ? <>
+          <strong>{index + 1} / {ids.length}{query.hasNextPage ? "+" : ""}</strong>
+          <small>Vuốt trái / phải</small>
+        </> : <small>{query.isError ? "Chưa tải được danh sách" : "Ngoài bộ lọc hiện tại"}</small>}
+      </div>
+      <button type="button" onClick={() => void move(1)} aria-label="Mục tiếp theo" disabled={busy || (!next && (!query.hasNextPage || index < 0))}>
+        <span>{busy ? "Đang tải" : "Tiếp"}</span><ChevronRight size={21} aria-hidden="true" />
+      </button>
+    </nav>
+    {notice && <p className="knowledge-slide-notice" role="status">{notice}</p>}
+    <div className={"knowledge-swipe-area" + (direction ? " slide-enter-" + direction : "")}
+      onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
+      onTouchCancel={() => {gesture.current = null;}}>
+      {children}
+    </div>
+  </>;
+}

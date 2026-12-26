@@ -10,6 +10,7 @@ import { libraryService } from "../../services/library";
 import { useLibraryContext } from "./LibraryLayout";
 import { categories, formatDate, reading } from "./catalog";
 import { KnowledgeActions } from "./KnowledgeActions";
+import { KnowledgeSlides } from "./KnowledgeSlides";
 import {
   LibraryBack,
   LibraryEmpty,
@@ -30,6 +31,7 @@ export default function KnowledgeDetail() {
     queryKey: ["library", userId, workspaceId, "detail", id],
     queryFn: () => libraryService.detail(workspaceId, id!),
     enabled: valid,
+    staleTime: 15000,
   });
   if (!valid)
     return (
@@ -74,6 +76,7 @@ export default function KnowledgeDetail() {
         {returnTo ? "Quay lại kết quả" : meta.label}
       </LibraryBack>
       <KnowledgeActions key={`actions:${item.id}`} item={item} />
+      <KnowledgeSlides itemId={item.id}>
       <article className="knowledge-detail">
         <header className="knowledge-detail-header">
           <span
@@ -152,6 +155,7 @@ export default function KnowledgeDetail() {
           </section>
         </div>
       </article>
+      </KnowledgeSlides>
       <ItemRelationships
         key={`relationships:${item.id}`}
         itemId={item.id}

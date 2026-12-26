@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import type { KnowledgeItem } from "../../types/knowledge";
 import { ErrorNotice } from "../../components/feedback/Feedback";
 import { categories, reading, meaningPreview, formatDate } from "./catalog";
+import { slideWindow } from "./slideNavigation";
 export function LibraryBack({
   to = "/library",
   children = "Thư viện",
@@ -94,6 +95,7 @@ export function KnowledgeList({
   timezone: string;
 }) {
   const location = useLocation();
+  const ids = items.map(item => item.id);
   return (
     <ul className="knowledge-list">
       {items.map((item) => {
@@ -126,7 +128,7 @@ export function KnowledgeList({
               }
               className="knowledge-row"
               to={`/library/items/${item.id}`}
-              state={{ libraryReturn: location.pathname + location.search }}
+              state={{ libraryReturn: location.pathname + location.search, librarySlideIds: slideWindow(ids, item.id) }}
             >
               <span
                 className={`knowledge-type tone-${meta.tone}`}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Link,
   useNavigate,
+  useLocation,
   useParams,
   useSearchParams,
 } from "react-router-dom";
@@ -20,6 +21,7 @@ import { KnowledgeDuplicateError } from "../../services/libraryScope";
 import type { KnowledgeItem } from "../../types/knowledge";
 import { useLibraryContext } from "./LibraryLayout";
 import { categories } from "./catalog";
+import { slideIds, slideSource } from "./slideNavigation";
 import { DuplicateNotice } from "./DuplicateNotice";
 import { MissingEditorDraft } from "./MissingEditorDraft";
 import {
@@ -115,7 +117,10 @@ function EditorForm({
 }) {
   const { userId, workspaceId, language } = useLibraryContext(),
     navigate = useNavigate(),
+    location = useLocation(),
     cache = useQueryClient();
+  const source = item ? slideSource(location.state?.libraryReturn) : null;
+  const returnState = source ? { libraryReturn: source.returnTo, librarySlideIds: slideIds(location.state?.librarySlideIds) } : undefined;
   const scope = { userId, workspaceId, itemId: item?.id };
   const [initialRead] = useState(() => {
     const entry = readKnowledgeDraft(scope);
@@ -201,7 +206,7 @@ function EditorForm({
     setHasStored(false);
     setStorageError(undefined);
     if (serverSaved) {
-      navigate(`/library/items/${serverSaved.id}`, { replace: true });
+      navigate(`/library/items/${serverSaved.id}`, { replace: true, state: returnState });
       return;
     }
     const next = newEditorDraft(initial.kind, latest);
@@ -336,7 +341,7 @@ function EditorForm({
         return;
       }
       if (mounted.current)
-        navigate(`/library/items/${saved.id}`, { replace: true });
+        navigate(`/library/items/${saved.id}`, { replace: true, state: returnState });
     },
     onError: (failure) => {
       if (mounted.current) setError(failure);
@@ -409,7 +414,7 @@ function EditorForm({
         "Bạn có thay đổi chưa đồng bộ lên Supabase. Rời biểu mẫu? Bản nháp đã lưu trên thiết bị vẫn được giữ.",
       )
     )
-      navigate(cancelTo);
+      navigate(cancelTo, { state: returnState });
   }
   const fieldError = (field: string) =>
     issues.filter(
