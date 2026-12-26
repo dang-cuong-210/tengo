@@ -148,15 +148,27 @@ export async function organizationFixture(page: Page) {
       )
         return fail("23505");
       if (method === "POST") {
-        if (
-          body?.user_id !== uid ||
-          !foundation.languages.some((row) => row.id === body.language_id)
-        )
-          return fail("42501");
-        const row = { ...common(String(body.language_id)), ...body } as Row;
-        if (row.name) row.normalized_name = canonical(row.name);
-        tables[table].push(row);
-        data = [row];
+        const payloads:Record<string,unknown>[] = Array.isArray(body) ? body : body ? [body] : [];
+        if (!payloads.length || payloads.some(value =>
+          value.user_id !== uid || !foundation.languages.some(row => row.id === value.language_id)
+        )) return fail("42501");
+        const pending = payloads.map(value => {
+          const row = { ...common(String(value.language_id)), ...value } as Row;
+          if (row.name) row.normalized_name = canonical(row.name);
+          if (row.title) row.normalized_title = canonical(row.title);
+          return row;
+        });
+        if (pending.some((row,index) => [...tables[table], ...pending.slice(0,index)].some(other => {
+          if (other.id===row.id) return true;
+          if (other.deleted_at || other.language_id!==row.language_id || other.user_id!==row.user_id) return false;
+          if (row.normalized_name) return row.normalized_name===other.normalized_name;
+          if (table==="knowledge_items") return row.kind===other.kind && row.normalized_title===other.normalized_title;
+          if (table==="knowledge_tags") return row.knowledge_item_id===other.knowledge_item_id && row.tag_id===other.tag_id;
+          if (table==="collection_items") return row.knowledge_item_id===other.knowledge_item_id && row.collection_id===other.collection_id;
+          return false;
+        }))) return fail("23505");
+        tables[table].push(...pending);
+        data = pending;
       } else
         for (const row of data) {
           Object.assign(row, body, { updated_at: new Date().toISOString() });

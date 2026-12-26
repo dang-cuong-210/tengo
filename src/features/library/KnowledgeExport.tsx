@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Download } from "lucide-react";
 import { knowledgeKinds } from "../../lib/validation/knowledge";
 import {
@@ -129,7 +129,7 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
       <div className="export-note">
         {format === "json" ? <>
           <p>Giữ toàn bộ ví dụ, ghi chú, cấp độ, tags, chủ đề và trạng thái đã nhớ/yêu thích.</p>
-          <p>JSON hiện chưa hỗ trợ nhập lại hoặc khôi phục lịch sử FSRS.</p>
+          <p><Link to="/library/restore">Khôi phục bản sao JSON</Link> · không gồm lịch sử FSRS.</p>
         </> : <>
           <p>CSV dùng cùng các cột với mẫu nhập Excel/CSV. Chỉ giữ ví dụ đầu tiên, không gồm phân loại hay trạng thái học. Ký tự có thể chạy công thức được thêm dấu nháy để bảo vệ khi mở Excel.</p>
           <p>Khi nhập lại, hãy chia thành tối đa 200 mục và 1 MB mỗi tệp.</p>

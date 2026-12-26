@@ -136,6 +136,7 @@ export default function KnowledgeImport() {
         <div>
           <h1>Nhập kiến thức</h1>
           <p>Không gian {language.name} · Excel (.xlsx), CSV hoặc dữ liệu dán từ bảng tính.</p>
+          <Link to="/library/restore">Khôi phục bản sao JSON</Link>
         </div>
       </header>
       <section className="card metadata-form knowledge-import" aria-label="Nguồn dữ liệu">
