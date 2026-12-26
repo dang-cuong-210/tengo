@@ -773,49 +773,7 @@ try {
           join public.tags t on (t.user_id,t.language_id,t.id)=(kt.user_id,kt.language_id,kt.tag_id)
           where (kt.user_id,kt.language_id,kt.knowledge_item_id)=(i.user_id,i.language_id,i.id)
             and kt.deleted_at is null and t.deleted_at is null
-            and t.normalized_name ~ '^(n[1-5]|hsk[[:space:]]*[1-9]|[abc][12]|level[[:space:]]*:[[:space:]]*[^[:space:]].*)
-  await ok(
-    "anonymous users cannot SELECT/INSERT/UPDATE or call duplicate RPC",
-    async () => {
-      for (const table of tables) {
-        await denied(`select * from public.${table}`, [], "42501");
-        await denied(
-          `update public.${table} set deleted_at=now()`,
-          [],
-          "42501",
-        );
-        await denied(`insert into public.${table} default values`, [], "42501");
-      }
-      await denied(
-        "select * from public.find_knowledge_duplicates($1,$2,$3)",
-        [ja, "vocabulary", "test word"],
-        "42501",
-      );
-    },
-  );
-  await as("");
-  await ok(
-    "authenticated role without a user claim has no access",
-    async () => {
-      for (const table of tables)
-        assert.equal(
-          (await query(`select * from public.${table}`)).rows.length,
-          0,
-        );
-      await denied(
-        "select * from public.find_knowledge_duplicates($1,$2,$3)",
-        [ja, "vocabulary", "test word"],
-        "42501",
-      );
-    },
-  );
-  console.log(
-    `\n${checks} Knowledge Database integration groups passed (local PostgreSQL; hosted migration not applied).`,
-  );
-} finally {
-  await db.close();
-}
-
+            and t.normalized_name ~ '^(n[1-5]|hsk[[:space:]]*[1-9]|[abc][12]|level[[:space:]]*:[[:space:]]*[^[:space:]].*)$'
         ) as lacks_level,
         not exists (
           select 1 from public.collection_items ci
