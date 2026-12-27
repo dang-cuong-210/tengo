@@ -6,6 +6,8 @@ import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { scheduleReview } from "../../src/lib/fsrs/engine.ts";
+import { makeStudyHistoryJson } from "../../src/lib/validation/studyHistoryExport.ts";
+import { parseStudyHistoryRestore } from "../../src/lib/validation/studyHistoryRestore.ts";
 const url = process.env.PRACTICE_TEST_DATABASE_URL;
 if (url) {
   const parsed = new URL(url);
@@ -1035,6 +1037,84 @@ try {
       assert.deepEqual(await counts(), history);
     },
   );
+  await ok("pending history restore is atomic, owner-scoped and preserves genuine FSRS schedules",async()=>{
+    await admin();
+    await sql(await readFile(new URL("../pending/restore_study_history.sql",import.meta.url),"utf8"));
+    const signature="public.restore_study_history(uuid,uuid,jsonb,jsonb,boolean)";
+    for(const role of ["anon","authenticated","service_role"]){
+      const result=await row("select has_function_privilege($1,$2,'EXECUTE') allowed",[role,signature]);
+      assert.equal(result.allowed,role==="service_role");
+    }
+    await as(a);
+    const source=await workspace("ko"), item=await knowledge(source,"restorable");
+    const card=await ensure(source,item), practice=await session(source);
+    await commit(await payload(card,practice.id));
+    await as(a);
+    await command("finish",source,{session_id:practice.id});
+    await admin();
+    const read=async(table,owner,lang)=>(await q(
+      `select to_jsonb(t) data from public.${table} t where user_id=$1 and language_id=$2 order by id`,[owner,lang]
+    )).rows.map(r=>r.data);
+    const original={
+      knowledge:await read("knowledge_items",a,source),cards:await read("review_cards",a,source),
+      logs:await read("review_logs",a,source),sessions:await read("practice_sessions",a,source),
+      answers:await read("practice_answers",a,source),
+    };
+    const lang=(await row("select to_jsonb(l) data from public.languages l where id=$1",[source])).data;
+    const doc=parseStudyHistoryRestore(makeStudyHistoryJson(original,lang,"UTC",new Date().toISOString()).text,"ko");
+    await as(b);
+    const destination=await workspace("ko"), destinationItem=await knowledge(destination,"restorable");
+    await admin();
+    const exact=(await row("select to_jsonb(k) data from public.knowledge_items k where id=$1",[destinationItem.id])).data;
+    const bindings=[{knowledge_ref:"k1",target_id:exact.id,target_revision:exact.updated_at}];
+    const destinationCounts=async()=>row(
+      "select (select count(*)::int from public.review_cards where language_id=$1) cards,(select count(*)::int from public.review_logs where language_id=$1) logs,(select count(*)::int from public.practice_sessions where language_id=$1) sessions,(select count(*)::int from public.practice_answers where language_id=$1) answers",[destination]
+    );
+    const call=async(owner,data=doc,map=bindings,accepted=true)=>(await row(
+      "select public.restore_study_history($1,$2,$3::jsonb,$4::jsonb,$5) value",
+      [owner,destination,JSON.stringify(data),JSON.stringify(map),accepted]
+    )).value;
+    const restore=async(...args)=>{
+      await sql("set role service_role");
+      try{return await call(...args);}finally{await admin();}
+    };
+    await as(b);
+    await denied(()=>call(b),"42501");
+    await admin();
+    await denied(()=>restore(a),"42501");
+    await denied(()=>restore(b,doc,[{...bindings[0],target_revision:"2001-01-01T00:00:00Z"}]),"40001");
+    if(Date.parse(exact.updated_at)!==Date.parse(doc.knowledge[0].updated_at))
+      await denied(()=>restore(b,doc,bindings,false),"40001");
+    const corrupted=normalize(doc);
+    corrupted.review_logs[0].answer_ref="a999";
+    await denied(()=>restore(b,corrupted),"22023");
+    assert.deepEqual(await destinationCounts(),{cards:0,logs:0,sessions:0,answers:0});
+    const protectedBefore=await snapshot();
+    assert.deepEqual(await restore(b),{cards:1,logs:1,sessions:1,answers:1});
+    const [restoredCard]=await read("review_cards",b,destination);
+    const [restoredLog]=await read("review_logs",b,destination);
+    const [restoredAnswer]=await read("practice_answers",b,destination);
+    const [restoredSession]=await read("practice_sessions",b,destination);
+    const originalCard=original.cards[0], originalLog=original.logs[0];
+    assert.notEqual(restoredCard.id,originalCard.id);
+    assert.equal(restoredCard.knowledge_item_id,exact.id);
+    assert.equal(restoredCard.content_revision,exact.updated_at);
+    for(const field of ["revision","stability","stability_fast","difficulty","due_at","state","repetitions","lapses"])
+      assert.equal(restoredCard[field],originalCard[field]);
+    assert.equal(restoredAnswer.card_id,restoredCard.id);
+    assert.equal(restoredAnswer.session_id,restoredSession.id);
+    assert.equal(restoredLog.card_id,restoredCard.id);
+    assert.equal(restoredLog.answer_id,restoredAnswer.id);
+    assert.equal(restoredLog.request_id,restoredAnswer.request_id);
+    assert.notEqual(restoredAnswer.request_id,original.answers[0].request_id);
+    assert.equal(restoredLog.before_state.id,restoredCard.id);
+    assert.equal(restoredLog.before_state.state,originalLog.before_state.state);
+    assert.equal(restoredLog.after_state.revision,originalLog.after_state.revision);
+    assert.deepEqual(await read("review_cards",a,source),original.cards);
+    assert.deepEqual(await snapshot(),protectedBefore);
+    await denied(()=>restore(b),"40001");
+    assert.deepEqual(await destinationCounts(),{cards:1,logs:1,sessions:1,answers:1});
+  });
   console.log(
     `Practice database: ${checks} groups passed (${pool ? "PostgreSQL multi-connection" : "local PGlite"}).`,
   );

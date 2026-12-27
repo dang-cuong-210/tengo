@@ -127,6 +127,10 @@ export interface Database {
         Args: { p_language_id: string; p_limit?: number };
         Returns: Json;
       };
+      restore_study_history: {
+        Args: { p_user_id: string; p_language_id: string; p_document: Json; p_bindings: Json; p_accept_changed: boolean };
+        Returns: Json;
+      };
       commit_fsrs_review: {
         Args: { p_user_id: string; p_payload: Json };
         Returns: Json;

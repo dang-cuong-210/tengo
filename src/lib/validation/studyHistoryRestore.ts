@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { knowledgeKindSchema } from "./knowledge";
-import { historyByteLimit, historyRecordLimit } from "./studyHistoryExport";
-import { ALGORITHM_VERSION } from "../fsrs/version";
+import { knowledgeKindSchema } from "./knowledge.ts";
+import { historyByteLimit, historyRecordLimit } from "./studyHistoryFormat.ts";
+import { ALGORITHM_VERSION } from "../fsrs/version.ts";
 
 const reference = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "[1-9][0-9]{0,4}$"));
 const text = (max: number) => z.string().min(1).max(max);

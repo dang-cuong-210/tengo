@@ -2,8 +2,8 @@ import type { Goals, Language } from "../../types/domain";
 import type { KnowledgeItemRow } from "../../types/knowledge";
 import type { PracticeAnswer, PracticeSession, ReviewCard, ReviewLog } from "../../types/practice";
 
-export const historyRecordLimit = 20000;
-export const historyByteLimit = 20 * 1024 * 1024;
+import { historyRecordLimit, historyByteLimit } from "./studyHistoryFormat.ts";
+export { historyRecordLimit, historyByteLimit } from "./studyHistoryFormat.ts";
 export type HistoryKnowledge = Pick<KnowledgeItemRow,
   "id" | "user_id" | "language_id" | "kind" | "title" | "normalized_title" | "updated_at" | "deleted_at">;
 export type StudyHistoryRows = {

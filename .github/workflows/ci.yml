@@ -29,6 +29,8 @@ jobs:
           PRACTICE_TEST_DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/tengo_fsrs_test
       - run: npx --yes deno@2.9.6 check --config supabase/functions/practice-review/deno.json supabase/functions/practice-review/index.ts
       - run: npx --yes deno@2.9.6 test --config supabase/functions/practice-review/deno.json supabase/functions/practice-review/runtime_test.ts
+      - run: npx --yes deno@2.9.6 check --config supabase/functions/study-history-restore/deno.json supabase/functions/study-history-restore/index.ts
+      - run: npx --yes deno@2.9.6 test --config supabase/functions/study-history-restore/deno.json supabase/functions/study-history-restore/runtime_test.ts
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
