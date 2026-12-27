@@ -275,3 +275,6 @@
   .speaking-practice.focused .speaking-text { min-height: clamp(140px, 24dvh, 220px); }
   .speaking-practice.focused .speaking-card { gap: 10px; }
 }
+
+.speaking-progress-actions { display: flex; align-items: center; gap: 10px; }
+.speaking-progress-actions button { flex-shrink: 0; min-height: 44px; padding-inline: 10px; font-size: 13px; }

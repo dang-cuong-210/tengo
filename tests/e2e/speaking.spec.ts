@@ -180,3 +180,39 @@ test("mobile focus keeps active filters and supports swipe and keyboard navigati
   await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
   await expect(page.getByText("chữ Hán", { exact: true })).toBeVisible();
 });
+
+test("speaking remembers the current card and filters on reload and keeps workspaces separate", async ({ page }) => {
+  const setup = await organizationFixture(page);
+  await page.goto(`/practice/speaking?language=${jaId}`);
+  const topic = page.getByLabel("Chủ đề", { exact: true });
+  await expect(topic).toBeEnabled();
+  await topic.selectOption(setup.collection.id);
+  await expect(page.getByRole("heading", { name: "中文 學", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tiếp", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Xem nghĩa & cách đọc" }).click();
+  await page.reload();
+  await expect(topic).toHaveValue(setup.collection.id);
+  await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xem nghĩa & cách đọc" })).toBeVisible();
+  await expect(page.locator("audio")).toHaveCount(0);
+  const language = page.getByLabel("Ngôn ngữ", { exact: true });
+  await language.selectOption(enId);
+  await expect(page.getByRole("heading", { name: "Private workspace" })).toBeVisible();
+  await expect(topic).toHaveValue("");
+  await language.selectOption(jaId);
+  await expect(topic).toHaveValue(setup.collection.id);
+  await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Về thẻ đầu" }).click();
+  await expect(page.getByRole("heading", { name: "中文 學", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "中文 學", exact: true })).toBeVisible();
+
+  // A reordered page should still resume the previously selected card.
+  await page.getByRole("button", { name: "Tiếp", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
+  setup.first.created_at = "2026-12-27T00:00:00Z";
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Tiến độ nhóm" })).toHaveAttribute("value", "1");
+});
