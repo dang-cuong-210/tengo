@@ -307,9 +307,9 @@ test("custom exam uses topic, level and kind; delays feedback and never changes 
   const state = await setup(page);
   await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tạo đề kiểm tra" })).toBeVisible();
-  await page.getByLabel("Danh mục", { exact: true }).selectOption("vocabulary");
-  await page.getByLabel("Chủ đề", { exact: true }).selectOption({ label: "Nhật ngữ" });
-  await page.getByLabel("Cấp độ", { exact: true }).selectOption({ label: "N5" });
+  await page.getByRole("combobox", { name: "Danh mục", exact: true }).selectOption("vocabulary");
+  await page.getByRole("combobox", { name: "Chủ đề", exact: true }).selectOption({ label: "Nhật ngữ" });
+  await page.getByRole("combobox", { name: "Cấp độ", exact: true }).selectOption({ label: "N5" });
   await page.getByLabel("Số câu").fill("10");
   await expect(page.getByText("Chỉ có 1 câu phù hợp. Đề sẽ gồm 1 câu.")).toBeVisible();
   await fits(page);
@@ -336,7 +336,7 @@ test("custom exam uses topic, level and kind; delays feedback and never changes 
 test("custom exam resumes after reload without revealing answers or losing previous choices", async ({ page }) => {
   const state = await setup(page);
   await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
-  await page.getByLabel("Chủ đề", { exact: true }).selectOption({ label: "Nhật ngữ" });
+  await page.getByRole("combobox", { name: "Chủ đề", exact: true }).selectOption({ label: "Nhật ngữ" });
   await page.getByLabel("Số câu").fill("2");
   await page.getByRole("button", { name: "Bắt đầu kiểm tra · 2 câu" }).click();
   const options = page.locator(".practice-pair button");
@@ -368,9 +368,9 @@ test("timed exam keeps its deadline across reload and auto-submits answered ques
   await page.setViewportSize({ width: 390, height: 844 });
   const state = await setup(page);
   await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
-  await page.getByLabel("Chủ đề", { exact: true }).selectOption({ label: "Nhật ngữ" });
+  await page.getByRole("combobox", { name: "Chủ đề", exact: true }).selectOption({ label: "Nhật ngữ" });
   await page.getByLabel("Số câu").fill("2");
-  await page.getByLabel("Giới hạn thời gian").selectOption("5");
+  await page.getByRole("combobox", { name: "Giới hạn thời gian", exact: true }).selectOption("5");
   await page.getByRole("button", { name: "Bắt đầu kiểm tra · 2 câu" }).click();
   await expect(page.getByRole("timer", { name: "Thời gian còn lại" })).toHaveText(/^0[45]:[0-5]\d$/);
   const front = await page.locator(".practice-face strong").innerText();

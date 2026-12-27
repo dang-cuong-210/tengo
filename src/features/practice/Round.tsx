@@ -11,7 +11,7 @@ import {
 import { refreshStatistics } from "../../hooks/useStatistics";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, RotateCw, Timer } from "lucide-react";
-import { secondsRemaining, formatRemaining } from "./examClock";
+import { secondsRemaining, formatRemaining, deadlinePassed } from "./examClock";
 import type { Language } from "../../types/domain";
 import type { PracticeMode, ReviewDirection } from "../../types/practice";
 import { practiceService as service } from "../../services/practice";
@@ -328,7 +328,7 @@ function Turn({
   const total = run.questions.length;
   const last = index === total - 1;
   function answer(at: number, value: Pick<Answer, "choice" | "rating">) {
-    if (selection || busy || expired || (snapshot.deadlineAt !== undefined && Date.now() >= snapshot.deadlineAt)) return;
+    if (selection || busy || expired || deadlinePassed(snapshot.deadlineAt)) return;
     const entry = {
       ...value,
       ms: Math.min(3600000, Math.max(0, Math.round(at - since))),
