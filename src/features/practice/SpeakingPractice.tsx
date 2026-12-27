@@ -26,7 +26,7 @@ export default function SpeakingPractice() {
     <Link to={language ? `/practice?language=${encodeURIComponent(language.id)}` : "/practice"} className="speaking-entry"><ArrowLeft size={18} /> Luyện tập</Link>
     <header><h1>Luyện đọc & nói</h1><p className="practice-hint">Đọc thành tiếng, nghe mẫu và tự nghe lại để luyện phát âm.</p></header>
     {language ? <>
-      <label>Ngôn ngữ<select value={language.id} onChange={event => setParams({ language: event.target.value }, { replace: true })}>
+      <label>Ngôn ngữ<select aria-label="Ngôn ngữ" value={language.id} onChange={event => setParams({ language: event.target.value }, { replace: true })}>
         {languages.map(option => <option key={option.id} value={option.id}>{option.name} · {option.native_name}</option>)}
       </select></label>
       <SpeakingWorkspace key={data.profile.id + language.id} userId={data.profile.id} language={language} />
@@ -88,14 +88,14 @@ function SpeakingWorkspace({ language, userId }: { language: Language; userId: s
     <section className="speaking-classification" aria-label="Lọc bài luyện theo phân loại">
       <div className="speaking-selects">
         <label>Cấp độ
-          <select value={level} disabled={metadata.isPending || metadata.isError} onChange={event => { setLevel(event.target.value); reset(); }}>
+          <select aria-label="Cấp độ" value={level} disabled={metadata.isPending || metadata.isError} onChange={event => { setLevel(event.target.value); reset(); }}>
             <option value="">Tất cả cấp độ</option>
             {level && !levels.some(option => option.id === level) && <option value={level}>Cấp độ không còn khả dụng</option>}
             {levels.map(option => <option value={option.id} key={option.id}>{option.label}</option>)}
           </select>
         </label>
         <label>Chủ đề
-          <select value={topic} disabled={metadata.isPending || metadata.isError} onChange={event => { setTopic(event.target.value); reset(); }}>
+          <select aria-label="Chủ đề" value={topic} disabled={metadata.isPending || metadata.isError} onChange={event => { setTopic(event.target.value); reset(); }}>
             <option value="">Tất cả chủ đề</option>
             {topic && !topics.some(option => option.id === topic) && <option value={topic}>Chủ đề không còn khả dụng</option>}
             {topics.map(option => <option value={option.id} key={option.id}>{option.name}</option>)}
