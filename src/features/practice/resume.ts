@@ -25,6 +25,8 @@ const schema = z
     workspace: z.uuid(),
     id: z.uuid(),
     mode: z.enum(["fsrs", "manual"]),
+    exam: z.boolean().optional(),
+    examResponses: z.array(z.object({ index: z.number().int().nonnegative(), choice: z.string() })).max(50).optional(),
     direction: z.enum(["forward", "reverse"]),
     index: z.number().int().nonnegative(),
     flipped: z.boolean(),
@@ -47,7 +49,17 @@ const schema = z
     (s) =>
       s.index < s.questions.length &&
       (!s.confirmed || s.answer) &&
-      s.questions.every((q) => !!q.options === (s.mode === "manual")),
+      s.questions.every((q) => !!q.options === (s.mode === "manual")) &&
+      (!s.exam
+        ? !s.examResponses?.length
+        : s.mode === "manual" && !!s.examResponses &&
+          s.examResponses.length === s.index + Number(s.confirmed) &&
+          new Set(s.examResponses.map(response => response.index)).size === s.examResponses.length &&
+          s.examResponses.every(response =>
+            response.index <= s.index &&
+            (response.index < s.index || (s.confirmed && response.choice === s.answer?.choice)) &&
+            s.questions[response.index]?.options?.includes(response.choice))),
+
   );
 export type Snapshot = z.infer<typeof schema>;
 export function initial(run: Run): Snapshot {
@@ -57,6 +69,7 @@ export function initial(run: Run): Snapshot {
     id: run.id,
     direction: run.direction,
     mode: run.mode,
+    ...(run.exam ? { exam: true, examResponses: [] } : {}),
     index: 0,
     flipped: false,
     confirmed: false,
@@ -120,6 +133,7 @@ export async function restore(l: Language, s: Snapshot): Promise<Run> {
     id: s.id,
     language: l,
     mode: s.mode,
+    exam: s.exam,
     direction: s.direction,
     questions,
     checkpoint: s,

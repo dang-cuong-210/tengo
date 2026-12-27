@@ -293,3 +293,29 @@
 .difficult-misses { text-align: center; display: grid; min-width: 54px; gap: 2px; }
 .difficult-misses strong { color: var(--primary); font-size: 22px; }
 .difficult-page { grid-column: 1/-1; text-align: center; color: var(--muted); }
+
+.practice-mode-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.practice-mode-options button { min-height: 48px; }
+.exam-review {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+.exam-review article {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.exam-review article h3, .exam-review article p { margin: 0; overflow-wrap: anywhere; }
+.exam-review .exam-correct { color: var(--success); }
+.exam-review .exam-wrong { color: var(--error); }
+@media (max-width: 350px) {
+  .practice-mode-options { gap: 6px; }
+  .practice-mode-options button { font-size: 13px; }
+}

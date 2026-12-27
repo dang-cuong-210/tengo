@@ -21,6 +21,7 @@ export interface Run {
   id: string;
   language: Language;
   mode: PracticeMode;
+  exam?: boolean;
   direction: ReviewDirection;
   questions: Question[];
   checkpoint?: Snapshot;
@@ -139,9 +140,9 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
     return (
       <section className="card practice-summary">
         <CircleCheck size={42} />
-        <h2>Tổng kết phiên</h2>
+        <h2>{run.exam ? "Kết quả kiểm tra" : "Tổng kết phiên"}</h2>
         <p>
-          {language.name} · {mode === "manual" ? "Trắc nghiệm" : "Flashcard"}
+          {language.name} · {run.exam ? "Kiểm tra" : mode === "manual" ? "Trắc nghiệm" : "Flashcard"}
         </p>
         <strong>
           {result.answer_count} / {questions.length} câu
@@ -161,6 +162,7 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
               ? "Đã lưu kết quả. Lịch FSRS không thay đổi."
               : "Đã lưu kết quả và cập nhật lịch ôn FSRS."}
         </p>
+        {run.exam && <ExamReview run={run} snapshot={snapshot} answerCount={result.answer_count} />}
         <button className="primary" onClick={onDone}>
           Về trang luyện tập
         </button>
@@ -217,6 +219,23 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
     </>
   );
 }
+function ExamReview({ run, snapshot, answerCount }: { run: Run; snapshot: Snapshot; answerCount: number }) {
+  const responses = [...(snapshot.examResponses ?? [])].sort((a, b) => a.index - b.index);
+  return <section className="exam-review" aria-label="Chi tiết bài kiểm tra">
+    <h3>Đáp án từng câu</h3>
+    {responses.length !== answerCount && <p className="practice-hint">Một số chi tiết không còn trên thiết bị. Điểm tổng kết vẫn lấy từ máy chủ.</p>}
+    {responses.length === 0 && <p>Chưa có câu trả lời để xem lại.</p>}
+    {responses.map(({ index, choice }) => {
+      const [front, back] = faces(run.questions[index].item, run.direction);
+      const correct = choice === back;
+      return <article key={index}>
+        <h3>Câu {index + 1} · {front}</h3>
+        <p className={correct ? "exam-correct" : "exam-wrong"}>{correct ? "Đúng" : "Sai"} · Câu trả lời: {choice}</p>
+        <p>Đáp án đúng: {back}</p>
+      </article>;
+    })}
+  </section>;
+}
 function Turn({
   run,
   index,
@@ -243,13 +262,15 @@ function Turn({
   const cache = useQueryClient();
   const save = useMutation({
     networkMode: "always",
-    mutationFn: (send: () => Promise<void>) => {
+    mutationFn: (entry: Answer) => {
       if (!navigator.onLine) throw Error("offline");
-      return send();
+      return saveAnswer(run, question, entry, persist)();
     },
-    onSuccess: () => {
+    onSuccess: (_, entry) => {
       refreshStatistics(cache, run.language);
-      persist({ confirmed: true });
+      persist({ confirmed: true, ...(run.exam && entry.choice !== undefined ? {
+        examResponses: [...(snapshot.examResponses ?? []).filter(response => response.index !== index), { index, choice: entry.choice }],
+      } : {}) });
     },
   });
   const busy = save.isPending || finishing;
@@ -272,13 +293,13 @@ function Turn({
       return;
     }
     persist({ answer: entry });
-    save.mutate(saveAnswer(run, question, entry, persist));
+    save.mutate(entry);
   }
   return (
     <section className="practice-turn">
       <div className="practice-row">
         <span>
-          {run.language.name} · {categories[item.kind].label}
+          {run.exam ? "Kiểm tra · " : ""}{run.language.name} · {categories[item.kind].label}
         </span>
         <span aria-live="polite">
           Câu {index + 1} / {total}
@@ -301,7 +322,7 @@ function Turn({
                 key={option}
                 disabled={!!selection || busy}
                 className={
-                  done && option === back
+                  !run.exam && done && option === back
                     ? "right"
                     : selection?.choice === option
                       ? "picked"
@@ -315,7 +336,7 @@ function Turn({
           </div>
           {done && (
             <p role="status">
-              {selection?.choice === back
+              {run.exam ? "Đã lưu câu trả lời." : selection?.choice === back
                 ? "Chính xác!"
                 : "Chưa đúng. Đáp án là " + back}
             </p>
@@ -362,7 +383,7 @@ function Turn({
           )}
         </>
       )}
-      {(options
+      {!run.exam && (options
         ? run.direction === "forward" || done
         : run.direction === "forward"
           ? !flipped
@@ -383,7 +404,7 @@ function Turn({
           <button
             disabled={busy}
             onClick={() =>
-              save.mutate(saveAnswer(run, question, selection, persist))
+              save.mutate(selection)
             }
           >
             Thử lưu lại
@@ -396,7 +417,7 @@ function Turn({
           disabled={busy}
           onClick={last ? finish : next}
         >
-          {last ? "Xem tổng kết" : "Câu tiếp theo"}
+          {last ? run.exam ? "Nộp bài" : "Xem tổng kết" : "Câu tiếp theo"}
         </button>
       )}
       {!(done && last) && (

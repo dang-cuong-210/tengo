@@ -2,7 +2,7 @@ import { test, expect } from "vitest";
 import { newCard } from "../../test-fixtures/practice";
 import type { KnowledgeItem } from "../../types/knowledge";
 import type { PracticeQueue } from "../../types/practice";
-import { plan, quizPool, faces } from "./deck";
+import { plan, quizPool, faces, uniqueQuizPrompts } from "./deck";
 function word(title: string, meaning: string): KnowledgeItem {
   return {
     id: title + meaning,
@@ -111,4 +111,37 @@ test("saved progress belongs to one account and workspace only", async () => {
   expect(read({ ...language, id: crypto.randomUUID() })).toBeUndefined();
   clear(language, snap.id);
   expect(read(language)).toBeUndefined();
+});
+
+test("custom exam avoids duplicate prompts in either direction", () => {
+  expect(uniqueQuizPrompts([word("Ａ", "first"), word("a", "second"), word("b", "third")], "forward").map(item => item.title)).toEqual(["Ａ", "b"]);
+  expect(uniqueQuizPrompts([word("甲", "Same"), word("乙", " same "), word("丙", "other")], "reverse").map(item => item.title)).toEqual(["甲", "丙"]);
+});
+
+test("exam checkpoint preserves validated choices and remains backward-compatible", async () => {
+  const { initial, read, write, clear } = await import("./resume");
+  const language = {
+    user_id: newCard.user_id, id: newCard.language_id,
+    name: "Japanese", language_code: "ja", native_name: "日本語",
+    icon: null, proficiency_level: null, sort_order: 1, is_archived: false,
+  };
+  const questions = [items[0], items[1]].map(item => ({
+    item: { ...item, id: crypto.randomUUID() },
+    options: items.map(row => row.meaning),
+  }));
+  const exam = initial({ id: crypto.randomUUID(), mode: "manual", exam: true, language, direction: "forward", questions });
+  expect(exam.examResponses).toEqual([]);
+  const answered = { ...exam, index: 1, examResponses: [{ index: 0, choice: "hoa" }] };
+  expect(write(language, answered)).toBe(true);
+  expect(read(language)).toEqual(answered);
+  expect(write(language, { ...answered, examResponses: [] })).toBe(true);
+  expect(read(language)).toBeUndefined();
+  expect(write(language, { ...answered, examResponses: [{ index: 0, choice: "not an option" }] })).toBe(true);
+  expect(read(language)).toBeUndefined();
+  expect(write(language, answered)).toBe(true);
+  clear(language, exam.id);
+  const legacy = initial({ id: crypto.randomUUID(), mode: "manual", language, direction: "forward", questions });
+  expect(write(language, legacy)).toBe(true);
+  expect(read(language)?.exam).toBeUndefined();
+  clear(language, legacy.id);
 });

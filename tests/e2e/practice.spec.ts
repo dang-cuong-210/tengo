@@ -68,9 +68,9 @@ async function setup(page: Page, scheduled = false, mandarin = false, favorite =
             }
           : cmd === "finish"
             ? {
-                answer_count: 1,
-                correct_count: 1,
-                accuracy: 1,
+                answer_count: manual.length || 1,
+                correct_count: manual.length ? manual.filter(answer => answer.is_correct).length : 1,
+                accuracy: manual.length ? manual.filter(answer => answer.is_correct).length / manual.length : 1,
                 total_response_ms: 2750,
               }
             : { id: p.session_id },
@@ -298,5 +298,67 @@ test("favorite practice filters questions without changing FSRS", async ({ page 
   await filter.check();
   await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
   await expect(page.getByText("漢字 日本", { exact: true })).toBeVisible();
+  expect(state.reviews).toHaveLength(0);
+});
+
+
+test("custom exam uses topic, level and kind; delays feedback and never changes FSRS", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const state = await setup(page);
+  await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Tạo đề kiểm tra" })).toBeVisible();
+  await page.getByLabel("Danh mục", { exact: true }).selectOption("vocabulary");
+  await page.getByLabel("Chủ đề", { exact: true }).selectOption({ label: "Nhật ngữ" });
+  await page.getByLabel("Cấp độ", { exact: true }).selectOption({ label: "N5" });
+  await page.getByLabel("Số câu").fill("10");
+  await expect(page.getByText("Chỉ có 1 câu phù hợp. Đề sẽ gồm 1 câu.")).toBeVisible();
+  await fits(page);
+  await page.getByRole("button", { name: "Bắt đầu kiểm tra · 1 câu" }).click();
+  await expect(page.locator(".practice-face")).toContainText("漢字 日本");
+  await expect(page.locator(".practice-pair button")).toHaveCount(4);
+  await page.getByRole("button", { name: /hoa/ }).click();
+  await expect(page.getByText("Đã lưu câu trả lời.")).toBeVisible();
+  await expect(page.locator(".practice-pair .right")).toHaveCount(0);
+  await expect(page.getByText(/Chưa đúng. Đáp án là/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nghe phát âm" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Nộp bài" }).click();
+  await expect(page.getByRole("heading", { name: "Kết quả kiểm tra" })).toBeVisible();
+  await expect(page.getByText("0 câu đúng · 0% · 3 giây")).toBeVisible();
+  await expect(page.getByText("Sai · Câu trả lời: hoa")).toBeVisible();
+  await expect(page.getByText("Đáp án đúng: chữ Hán")).toBeVisible();
+  await expect(page.getByText(/Lịch FSRS không thay đổi/)).toBeVisible();
+  await fits(page);
+  expect(state.manual[0]).toMatchObject({ knowledge_item_id: state.first.id, is_correct: false });
+  expect(state.commands).toEqual(["start", "manual_answer", "finish"]);
+  expect(state.reviews).toHaveLength(0);
+});
+
+test("custom exam resumes after reload without revealing answers or losing previous choices", async ({ page }) => {
+  const state = await setup(page);
+  await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
+  await page.getByLabel("Chủ đề", { exact: true }).selectOption({ label: "Nhật ngữ" });
+  await page.getByLabel("Số câu").fill("2");
+  await page.getByRole("button", { name: "Bắt đầu kiểm tra · 2 câu" }).click();
+  const options = page.locator(".practice-pair button");
+  await expect(options).toHaveCount(4);
+  const firstChoice = (await options.first().innerText()).slice(4);
+  await options.first().click();
+  await expect(page.getByText("Đã lưu câu trả lời.")).toBeVisible();
+  await page.getByText("Câu tiếp theo").click();
+  await expect(page.getByText("Câu 2 / 2")).toBeVisible();
+  const order = await options.allTextContents();
+  await page.reload();
+  await expect(page.getByText("Kiểm tra · Câu 2 / 2")).toBeVisible();
+  await page.getByText("Tiếp tục phiên").click();
+  await expect(page.getByText("Câu 2 / 2")).toBeVisible();
+  await expect(options).toHaveText(order);
+  await options.first().click();
+  await expect(page.getByText("Đã lưu câu trả lời.")).toBeVisible();
+  await expect(page.locator(".practice-pair .right")).toHaveCount(0);
+  await page.getByRole("button", { name: "Nộp bài" }).click();
+  const detail = page.getByRole("region", { name: "Chi tiết bài kiểm tra" });
+  await expect(detail.locator("article")).toHaveCount(2);
+  await expect(detail.locator("article").first()).toContainText("Câu trả lời: " + firstChoice);
+  expect(state.manual).toHaveLength(2);
   expect(state.reviews).toHaveLength(0);
 });

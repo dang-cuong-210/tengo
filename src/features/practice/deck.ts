@@ -114,3 +114,14 @@ export function quizPool(pool: KnowledgeItem[], direction: ReviewDirection) {
   }
   return { available, build };
 }
+
+/** Avoid duplicate prompts in a custom exam, even across knowledge kinds. */
+export function uniqueQuizPrompts(items: KnowledgeItem[], direction: ReviewDirection) {
+  const seen = new Set<string>();
+  return items.filter(item => {
+    const key = normalize(faces(item, direction)[0]);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

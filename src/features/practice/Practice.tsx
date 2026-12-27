@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { refreshStatistics } from "../../hooks/useStatistics";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { Layers, ListChecks, ArrowRight, Target } from "lucide-react";
+import { Layers, ListChecks, ArrowRight, Target, ClipboardCheck } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Language, Workspace } from "../../types/domain";
 import type { ReviewDirection, PracticeMode } from "../../types/practice";
@@ -19,7 +19,7 @@ import {
   filteredIds,
   quizItems,
 } from "../../services/practiceIndex";
-import { plan, quizPool } from "./deck";
+import { plan, quizPool, uniqueQuizPrompts } from "./deck";
 import { Round, type Run } from "./Round";
 import { read, restore, clear } from "./resume";
 import "./practice.css";
@@ -140,7 +140,7 @@ function Setup({
       <section className="card practice-resume">
         <h2>Phiên đang dở · {language.name}</h2>
         <p>
-          {saved.mode === "fsrs" ? "Flashcard" : "Trắc nghiệm"} · Câu{" "}
+          {saved.exam ? "Kiểm tra" : saved.mode === "fsrs" ? "Flashcard" : "Trắc nghiệm"} · Câu{" "}
           {saved.index + 1} / {saved.questions.length}
         </p>
         {saved.answer && !saved.confirmed && (
@@ -192,7 +192,9 @@ function Dashboard({
   const id = language.id;
   const [params] = useSearchParams();
   const [favorite, setFavorite] = useState(params.get("favorite") === "1");
-  const [mode, setMode] = useState<PracticeMode>(params.get("mode") === "manual" ? "manual" : "fsrs");
+  const [activity, setActivity] = useState<PracticeMode | "exam">(params.get("mode") === "manual" ? "manual" : "fsrs");
+  const exam = activity === "exam";
+  const mode: PracticeMode = activity === "fsrs" ? "fsrs" : "manual";
   const [difficultMinimum, setDifficultMinimum] = useState(params.get("difficult") === "2" ? "2" : params.get("difficult") === "1" ? "1" : "0");
   const [direction, setDirection] = useState<ReviewDirection>("forward");
   const [kind, setKind] = useState("");
@@ -303,8 +305,10 @@ function Dashboard({
   const candidates = flash
     ? []
     : (quiz.data ?? []).filter((i) => ids.has(i.id) && pool.available(i));
+  // An exam should not ask the same normalized prompt twice.
+  const examCandidates = exam ? uniqueQuizPrompts(candidates, direction) : candidates;
   const count = Number(size);
-  const available = flash ? deck.ready.length : candidates.length;
+  const available = flash ? deck.ready.length : examCandidates.length;
   const total = Math.min(count, available);
   const loading =
     prepare.isPending ||
@@ -368,18 +372,19 @@ function Dashboard({
               ? await prepare
                   .mutateAsync(deck.ready.slice(0, total))
                   .catch(() => null)
-              : pool.build(candidates, total);
+              : pool.build(examCandidates, total);
             if (questions?.length)
               begin({
                 id: crypto.randomUUID(),
                 language,
                 mode,
+                exam,
                 direction,
                 questions,
               });
           }}
         >
-          <h2>Phiên luyện tập</h2>
+          <h2>{exam ? "Tạo đề kiểm tra" : "Phiên luyện tập"}</h2>
           {prepare.isError && (
             <p role="alert">
               Không thể tải thẻ. Kiểm tra kết nối và{" "}
@@ -394,28 +399,34 @@ function Dashboard({
               </button>
             </p>
           )}
-          <div className="practice-pair">
+          <div className="practice-pair practice-mode-options">
             <button
               type="button"
               aria-pressed={flash}
-              onClick={() => setMode("fsrs")}
+              onClick={() => setActivity("fsrs")}
             >
               <Layers size={20} />
               Flashcard
             </button>
             <button
               type="button"
-              aria-pressed={!flash}
-              onClick={() => setMode("manual")}
+              aria-pressed={activity === "manual"}
+              onClick={() => setActivity("manual")}
             >
               <ListChecks size={20} />
               Trắc nghiệm
+            </button>
+            <button type="button" aria-pressed={exam} onClick={() => setActivity("exam")}>
+              <ClipboardCheck size={20} />
+              Kiểm tra
             </button>
           </div>
           <p className="practice-hint">
             {flash
               ? "Ôn thẻ đến hạn trước, sau đó học thẻ mới. Đánh giá để cập nhật lịch FSRS."
-              : "Chọn 1 trong 4 đáp án từ cùng ngôn ngữ. Lưu kết quả riêng, giữ nguyên lịch FSRS."}
+              : exam
+                ? "Tạo đề trắc nghiệm theo bộ lọc bên dưới. Đáp án đúng chỉ hiện khi nộp bài; kết quả lưu từng câu, không thay đổi lịch FSRS."
+                : "Chọn 1 trong 4 đáp án từ cùng ngôn ngữ. Lưu kết quả riêng, giữ nguyên lịch FSRS."}
           </p>
           <label className="practice-favorite-filter">
             <input type="checkbox" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} />
@@ -504,6 +515,7 @@ function Dashboard({
                     : "Cần ít nhất 4 đáp án khác nhau trong ngôn ngữ này để tạo câu trắc nghiệm."
                   : available + " câu có thể luyện · Tối đa 50 câu mỗi phiên"}
           </p>
+          {exam && !loading && available > 0 && count > available && <p className="practice-hint">Chỉ có {available} câu phù hợp. Đề sẽ gồm {available} câu.</p>}
           <button
             className="primary"
             disabled={
@@ -514,7 +526,7 @@ function Dashboard({
               !Number.isInteger(count)
             }
           >
-            Bắt đầu
+            {exam ? "Bắt đầu kiểm tra" : "Bắt đầu"}
             {total > 0 && count <= 50 && Number.isInteger(count)
               ? " · " + total + " câu"
               : ""}
