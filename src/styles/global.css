@@ -2032,7 +2032,10 @@ code {
 .export-error { color: var(--danger, #b83b36); overflow-wrap: anywhere; }
 @media (max-width: 520px) {
   .export-fields { grid-template-columns: 1fr; }
-  .knowledge-export .metadata-actions > button { width: 100%; }
+  .knowledge-export .metadata-actions > button {
+    width: 100%;
+    scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
 }
 
 /* Swipeable read-only knowledge details; native vertical scrolling and zoom stay available. */

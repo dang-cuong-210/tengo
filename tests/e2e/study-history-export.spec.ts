@@ -67,15 +67,33 @@ async function historyFixture(page: Page, broken = false) {
   return {fixture, requests, card, session, answer, log};
 }
 
+// On short displays, a fixed bottom bar can cover a partly visible button
+// during layout/font loading. Scroll the actual tap target into the usable
+// area and assert it is not underneath the bar before clicking it.
+async function tapExportButton(page: Page, name: string) {
+  const button = page.getByRole("button", {name, exact: true});
+  await expect(button).toBeVisible();
+  await page.evaluate(async () => { await document.fonts.ready; });
+  await button.evaluate(element => element.scrollIntoView({block:"center",inline:"nearest"}));
+  await expect.poll(() => button.evaluate(element => {
+    const nav = document.querySelector(".bottom-nav");
+    const bottom = nav && getComputedStyle(nav).display !== "none"
+      ? nav.getBoundingClientRect().top : innerHeight;
+    const rect = element.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= bottom;
+  })).toBe(true);
+  await button.click();
+}
+
 test("backups preserve FSRS history and scope without account IDs or writes", async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   const {fixture, requests, card, session, answer, log} = await historyFixture(page);
   await page.goto("/library/export");
   await page.getByRole("link", {name:"Sao lưu lịch sử học FSRS"}).click();
-  await page.getByRole("button", {name:"Chuẩn bị tệp"}).click();
+  await tapExportButton(page, "Chuẩn bị tệp");
   await expect(page.locator(".knowledge-export").getByRole("status")).toContainText("Bản sao đã sẵn sàng");
   const downloading = page.waitForEvent("download");
-  await page.getByRole("button", {name:"Tải tệp JSON"}).click();
+  await tapExportButton(page, "Tải tệp JSON");
   const download = await downloading;
   const text = await readFile(await download.path(), "utf8"), data = JSON.parse(text);
   expect(download.suggestedFilename()).toMatch(/^tengo-ja-study-history-.*\.json$/);
@@ -100,7 +118,7 @@ test("backups preserve FSRS history and scope without account IDs or writes", as
 test("inconsistent history never offers an incomplete backup", async ({page}) => {
   await historyFixture(page, true);
   await page.goto("/library/history-export");
-  await page.getByRole("button", {name:"Chuẩn bị tệp"}).click();
+  await tapExportButton(page, "Chuẩn bị tệp");
   await expect(page.getByRole("alert")).toContainText("Dữ liệu lịch sử không nhất quán");
   await expect(page.getByRole("button", {name:"Tải tệp JSON"})).toHaveCount(0);
 });
