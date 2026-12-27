@@ -1,5 +1,7 @@
 import type { HistoryKnowledgeRef, StudyHistoryDocument } from "../lib/validation/studyHistoryRestore";
 import { historyKnowledgeKey, incompatibleAlgorithms } from "../lib/validation/studyHistoryRestore";
+import { restoreRecordLimit, restoreRequestByteLimit } from "../lib/validation/studyHistoryFormat";
+import type { RestoreBinding } from "../server/studyHistoryRestore";
 import type { KnowledgeItemRow } from "../types/knowledge";
 import { libraryScope, result } from "./libraryScope";
 
@@ -7,7 +9,8 @@ type TargetKnowledge = Pick<KnowledgeItemRow,"id"|"user_id"|"language_id"|"kind"
 export type ExistingHistory = {cards:number; logs:number; sessions:number; answers:number};
 export type HistoryMatch = {
   item: HistoryKnowledgeRef;
-  status: "matched" | "changed" | "missing" | "deleted";
+  status: "matched" | "changed" | "renamed" | "missing" | "deleted";
+  binding?: RestoreBinding;
 };
 export function planStudyHistoryRestore(
   doc: StudyHistoryDocument, target: TargetKnowledge[], existing: ExistingHistory,
@@ -23,13 +26,15 @@ export function planStudyHistoryRestore(
     const current = byKey.get(historyKnowledgeKey(item));
     if (item.deleted_at) return {item,status:"deleted"};
     if (!current) return {item,status:"missing"};
-    if (current.title !== item.title || current.updated_at !== item.updated_at)
-      return {item,status:"changed"};
-    return {item,status:"matched"};
+    if (current.title !== item.title) return {item,status:"renamed"};
+    const binding = {knowledge_ref:item.ref,target_id:current.id,target_revision:current.updated_at};
+    if (current.updated_at !== item.updated_at) return {item,status:"changed",binding};
+    return {item,status:"matched",binding};
   });
   const counts = {
     matched: matches.filter(row => row.status === "matched").length,
     changed: matches.filter(row => row.status === "changed").length,
+    renamed: matches.filter(row => row.status === "renamed").length,
     missing: matches.filter(row => row.status === "missing").length,
     deleted: matches.filter(row => row.status === "deleted").length,
   };
@@ -78,7 +83,7 @@ export async function previewStudyHistoryRestore(
       }
     } while (target.length < expected);
   }
-  // Only count existing practice rows. Never send the file or any of its contents to the server.
+  // Preflight only: never send file contents to the server until explicit confirmation.
   async function count(table: "review_cards"|"review_logs"|"practice_sessions"|"practice_answers") {
     check();
     const response = await client.from(table).select("id",{head:true,count:"exact"})
@@ -97,4 +102,47 @@ export async function previewStudyHistoryRestore(
   if (data.user?.id !== userId) throw new Error("Phiên đăng nhập đã thay đổi.");
   check();
   return planStudyHistoryRestore(doc,target,{cards,logs,sessions,answers});
+}
+
+function restoreBody(workspaceId:string, doc:StudyHistoryDocument, preview:StudyHistoryRestorePreview, acceptChanged:boolean) {
+  return {
+    workspace_id:workspaceId,document:doc,
+    bindings:preview.matches.flatMap(row=>row.binding?[row.binding]:[]),
+    accept_changed:acceptChanged,confirm_unsigned_history:true,
+  };
+}
+export function restoreEligibility(workspaceId:string, doc:StudyHistoryDocument, preview:StudyHistoryRestorePreview) {
+  const existing=Object.values(preview.existing).some(count=>count>0);
+  const count=Object.values(preview.file).reduce((sum,value)=>sum+value,0);
+  const tooMany=count>restoreRecordLimit;
+  const missingLinks=preview.matches.some(row=>!row.binding);
+  const eligible=!existing&&!tooMany&&!missingLinks&&!preview.algorithms.length&&!preview.openSessions&&
+    (preview.file.cards>0||preview.file.sessions>0);
+  const tooLarge=eligible&&new TextEncoder().encode(JSON.stringify(restoreBody(workspaceId,doc,preview,false))).byteLength>restoreRequestByteLimit;
+  return {eligible:eligible&&!tooLarge,tooMany,tooLarge,existing};
+}
+
+export async function commitStudyHistoryRestore(
+  workspaceId:string, expectedUserId:string, doc:StudyHistoryDocument, preview:StudyHistoryRestorePreview,
+  confirmed:boolean, acceptChanged:boolean,
+):Promise<ExistingHistory> {
+  if(!confirmed||!restoreEligibility(workspaceId,doc,preview).eligible||(preview.counts.changed>0&&!acceptChanged))
+    throw new Error("Chưa đủ điều kiện khôi phục. Hãy kiểm tra lại tệp.");
+  const {client,userId,languageId}=await libraryScope(workspaceId);
+  if(userId!==expectedUserId)throw new Error("Phiên đăng nhập đã thay đổi.");
+  const payload=restoreBody(languageId,doc,preview,acceptChanged);
+  const {data,error}=await client.functions.invoke<ExistingHistory>("study-history-restore",{body:payload});
+  if(error) {
+    const context="context" in error?error.context:null;
+    const status=context instanceof Response?context.status:null;
+    if(status===409)throw new Error("Lịch sử hoặc kiến thức đã thay đổi. Hãy chọn lại tệp để kiểm tra; không ghi đè dữ liệu.");
+    if(status===401||status===403)throw new Error("Không có quyền khôi phục. Hãy đăng nhập lại và kiểm tra không gian học.");
+    if(status===413)throw new Error("Yêu cầu vượt giới hạn 1.000 bản ghi hoặc 2 MB.");
+    if(status===400)throw new Error("Máy chủ từ chối bản sao không hợp lệ. Giao dịch đã bị hủy.");
+    throw new Error("Chưa xác nhận được kết quả. Hãy chọn lại tệp để kiểm tra lịch sử trước khi thử lại.");
+  }
+  if(!data||data.cards!==preview.file.cards||data.logs!==preview.file.logs||
+     data.sessions!==preview.file.sessions||data.answers!==preview.file.answers)
+    throw new Error("Chưa xác nhận được kết quả. Hãy chọn lại tệp để kiểm tra lịch sử trước khi thử lại.");
+  return data;
 }

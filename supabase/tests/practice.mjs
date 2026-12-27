@@ -1037,9 +1037,9 @@ try {
       assert.deepEqual(await counts(), history);
     },
   );
-  await ok("pending history restore is atomic, owner-scoped and preserves genuine FSRS schedules",async()=>{
+  await ok("history restore is atomic, owner-scoped and preserves genuine FSRS schedules",async()=>{
     await admin();
-    await sql(await readFile(new URL("../pending/restore_study_history.sql",import.meta.url),"utf8"));
+    await sql(await readFile(new URL("../migrations/20261227021755_restore_study_history.sql",import.meta.url),"utf8"));
     const signature="public.restore_study_history(uuid,uuid,jsonb,jsonb,boolean)";
     for(const role of ["anon","authenticated","service_role"]){
       const result=await row("select has_function_privilege($1,$2,'EXECUTE') allowed",[role,signature]);

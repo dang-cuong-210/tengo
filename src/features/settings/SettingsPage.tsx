@@ -55,7 +55,7 @@ export function SettingsPage() {
             <Download size={20} /> Sao lưu lịch sử học <ArrowUpRight size={18} />
           </Link>
           <Link className="settings-link" to="/library/history-restore">
-            <FileUp size={20} /> Kiểm tra bản sao FSRS <ArrowUpRight size={18} />
+            <FileUp size={20} /> Khôi phục lịch sử FSRS <ArrowUpRight size={18} />
           </Link>
         </section>
         <SpeechSettings
@@ -64,7 +64,7 @@ export function SettingsPage() {
         />
         <section className="card stack">
           <h2>Sắp ra mắt</h2>
-          {["Tùy chỉnh FSRS", "AI Tutor", "Thông báo", "Khôi phục lịch sử FSRS"].map(
+          {["Tùy chỉnh FSRS", "AI Tutor", "Thông báo"].map(
             (s) => (
               <div className="future-row" key={s}>
                 <span>{s}</span>

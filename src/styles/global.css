@@ -2081,3 +2081,9 @@ code {
 .history-restore-checks { padding-inline-start: 20px; margin: 0; display: grid; gap: 8px; }
 .history-restore-result .restore-preview { min-width: 0; }
 .history-restore-result .restore-preview li { flex-wrap: wrap; overflow-wrap: anywhere; }
+
+.history-restore-confirm { display:grid; gap:12px; border:1px solid var(--border); border-radius:12px; padding:12px; margin:0; min-width:0; }
+.history-restore-confirm legend { font-weight:700; padding:0 5px; }
+.history-restore-confirm label { display:flex; align-items:center; gap:10px; min-height:44px; overflow-wrap:anywhere; }
+.history-restore-confirm input[type="checkbox"] { flex:none; width:20px; height:20px; }
+.history-restore-confirm button { min-height:44px; }
