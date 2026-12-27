@@ -5,6 +5,10 @@ import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Language } from "../../types/domain";
 import { speakingBatch, speakingPageSize, type SpeakingMode } from "../../services/speaking";
+import { allPages } from "../../services/library";
+import { tagService } from "../../services/tags";
+import { collectionService } from "../../services/collections";
+import { levelLabel } from "../library/levels";
 import { type SpeakingCard, speakingCards } from "./speakingCards";
 import { RecordingPanel } from "./RecordingPanel";
 import { SpeakButton } from "../speech/SpeakButton";
@@ -34,11 +38,30 @@ function SpeakingWorkspace({ language, userId }: { language: Language; userId: s
   const [mode, setMode] = useState<SpeakingMode>("words");
   const [favorites, setFavorites] = useState(false);
   const [memorized, setMemorized] = useState(false);
+  const [level, setLevel] = useState("");
+  const [topic, setTopic] = useState("");
   const [offset, setOffset] = useState(0);
   const [index, setIndex] = useState(0);
+  const metadata = useQuery({
+    queryKey: ["speaking", userId, language.id, "classifications"],
+    queryFn: async () => {
+      const [tags, topics] = await Promise.all([
+        allPages(offset => tagService.list(language.id, { limit: 100, offset })),
+        allPages(offset => collectionService.list(language.id, { limit: 100, offset })),
+      ]);
+      return { levels: tags.flatMap(tag => {
+        const label = levelLabel(tag.name);
+        return label ? [{ id: tag.id, label }] : [];
+      }), topics };
+    },
+  });
+  const levels = metadata.data?.levels ?? [];
+  const topics = metadata.data?.topics ?? [];
   const query = useQuery({
-    queryKey: ["speaking", userId, language.id, mode, favorites, memorized, offset],
-    queryFn: () => speakingBatch(language.id, mode, favorites, memorized, offset),
+    queryKey: ["speaking", userId, language.id, mode, favorites, memorized, level, topic, offset],
+    queryFn: () => speakingBatch(language.id, mode, favorites, memorized, offset, {
+      levelId: level || undefined, topicId: topic || undefined,
+    }),
   });
   const cards = speakingCards(query.data?.items ?? [], mode);
   const active = Math.min(index, Math.max(0, cards.length - 1));
@@ -62,10 +85,31 @@ function SpeakingWorkspace({ language, userId }: { language: Language; userId: s
       <label><input type="checkbox" checked={favorites} onChange={event => { setFavorites(event.target.checked); reset(); }} /> Chỉ yêu thích</label>
       <label><input type="checkbox" checked={memorized} onChange={event => { setMemorized(event.target.checked); reset(); }} /> Gồm mục đã nhớ</label>
     </div>
+    <section className="speaking-classification" aria-label="Lọc bài luyện theo phân loại">
+      <div className="speaking-selects">
+        <label>Cấp độ
+          <select value={level} disabled={metadata.isPending || metadata.isError} onChange={event => { setLevel(event.target.value); reset(); }}>
+            <option value="">Tất cả cấp độ</option>
+            {level && !levels.some(option => option.id === level) && <option value={level}>Cấp độ không còn khả dụng</option>}
+            {levels.map(option => <option value={option.id} key={option.id}>{option.label}</option>)}
+          </select>
+        </label>
+        <label>Chủ đề
+          <select value={topic} disabled={metadata.isPending || metadata.isError} onChange={event => { setTopic(event.target.value); reset(); }}>
+            <option value="">Tất cả chủ đề</option>
+            {topic && !topics.some(option => option.id === topic) && <option value={topic}>Chủ đề không còn khả dụng</option>}
+            {topics.map(option => <option value={option.id} key={option.id}>{option.name}</option>)}
+          </select>
+        </label>
+      </div>
+      {metadata.isPending && <small className="practice-hint" role="status">Đang tải cấp độ và chủ đề…</small>}
+      {metadata.isError && <div className="practice-row"><small role="alert">Chưa tải được cấp độ và chủ đề.</small><button type="button" onClick={() => void metadata.refetch()}>Thử lại bộ lọc</button></div>}
+      {(level || topic) && <button type="button" onClick={() => { setLevel(""); setTopic(""); reset(); }}>Bỏ lọc cấp độ & chủ đề</button>}
+    </section>
     {query.isPending ? <p role="status">Đang tải bài luyện…</p> : query.isError ? <div className="card"><p role="alert">Không thể tải bài luyện. Vui lòng thử lại.</p><button onClick={() => void query.refetch()} type="button">Thử lại</button></div> : <>
       {card ? <>
         <div className="practice-row"><small>Nhóm {Math.floor(offset / speakingPageSize) + 1}</small><strong aria-live="polite">{active + 1} / {cards.length}</strong></div>
-        <ReadingCard key={`${language.id}:${mode}:${offset}:${card.id}`} card={card} languageCode={language.language_code} previous={previous} next={next} />
+        <ReadingCard key={`${language.id}:${mode}:${favorites}:${memorized}:${level}:${topic}:${offset}:${card.id}`} card={card} languageCode={language.language_code} previous={previous} next={next} />
         <p className="practice-hint speaking-swipe-hint">Vuốt trái / phải trên thẻ để chuyển bài.</p>
       </> : <div className="card"><p>Nhóm này chưa có {mode === "examples" ? "câu ví dụ" : "từ hoặc cụm từ"} phù hợp.</p><Link to="/library">Mở thư viện</Link></div>}
       <nav className="practice-pair" aria-label="Chuyển bài luyện">
