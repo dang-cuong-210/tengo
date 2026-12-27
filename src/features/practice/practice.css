@@ -278,3 +278,18 @@
 
 .speaking-progress-actions { display: flex; align-items: center; gap: 10px; }
 .speaking-progress-actions button { flex-shrink: 0; min-height: 44px; padding-inline: 10px; font-size: 13px; }
+
+.difficult-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.difficult-summary strong { font-size: 27px; display: block; color: var(--primary); }
+.difficult-summary small, .difficult-row small { color: var(--muted); }
+.difficult-review { justify-self: stretch; justify-content: center; }
+.difficult-list { display: grid; gap: 10px; min-width: 0; }
+.difficult-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 14px 18px; }
+.difficult-item { min-width: 0; }
+.difficult-item h2 { font-size: 19px; margin: 4px 0; overflow-wrap: anywhere; }
+.difficult-item h2 a { color: var(--text); text-decoration: none; }
+.difficult-item h2 a:hover { text-decoration: underline; }
+.difficult-item p { margin: 6px 0 2px; font-size: 13px; }
+.difficult-misses { text-align: center; display: grid; min-width: 54px; gap: 2px; }
+.difficult-misses strong { color: var(--primary); font-size: 22px; }
+.difficult-page { grid-column: 1/-1; text-align: center; color: var(--muted); }

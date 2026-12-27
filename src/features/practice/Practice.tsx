@@ -8,6 +8,7 @@ import type { Language, Workspace } from "../../types/domain";
 import type { ReviewDirection, PracticeMode } from "../../types/practice";
 import { allPages } from "../../services/library";
 import { practiceService as service } from "../../services/practice";
+import { loadDifficult } from "../../services/difficult";
 import { knowledgeService } from "../../services/knowledge";
 import { tagService } from "../../services/tags";
 import { collectionService } from "../../services/collections";
@@ -67,6 +68,10 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
               ))}
             </select>
           </label>
+          <Link className="card speaking-entry" to={`/practice/difficult?language=${encodeURIComponent(language.id)}`}>
+            <div><strong>Sổ từ khó</strong><p>Ôn lại những mục đã trả lời sai trong 30 ngày gần nhất.</p></div>
+            <ArrowRight size={20} aria-hidden="true" />
+          </Link>
           <Link className="card speaking-entry" to={`/practice/speaking?language=${encodeURIComponent(language.id)}`}>
             <div><strong>Luyện đọc & nói</strong><p>Nghe mẫu, đọc thành tiếng và nghe lại giọng của mình.</p></div>
             <ArrowRight size={20} aria-hidden="true" />
@@ -187,7 +192,8 @@ function Dashboard({
   const id = language.id;
   const [params] = useSearchParams();
   const [favorite, setFavorite] = useState(params.get("favorite") === "1");
-  const [mode, setMode] = useState<PracticeMode>("fsrs");
+  const [mode, setMode] = useState<PracticeMode>(params.get("mode") === "manual" ? "manual" : "fsrs");
+  const [difficultMinimum, setDifficultMinimum] = useState(params.get("difficult") === "2" ? "2" : params.get("difficult") === "1" ? "1" : "0");
   const [direction, setDirection] = useState<ReviewDirection>("forward");
   const [kind, setKind] = useState("");
   const [topic, setTopic] = useState("");
@@ -208,6 +214,13 @@ function Dashboard({
     staleTime: 0,
     queryFn: () => filteredIds(id, topic, level),
   });
+  const difficult = useQuery({
+    queryKey: [...key, "difficult"],
+    enabled: difficultMinimum !== "0",
+    queryFn: () => loadDifficult(id, language.user_id),
+    retry: 1,
+  });
+  const difficultIds = useMemo(() => new Set((difficult.data ?? []).filter(entry => entry.misses >= Number(difficultMinimum)).map(entry => entry.id)), [difficult.data, difficultMinimum]);
   const quiz = useQuery({
     queryKey: [...key, "quiz"],
     enabled: mode === "manual",
@@ -279,11 +292,12 @@ function Dashboard({
     (item) =>
       (!kind || kind === item.kind) &&
       (!favorite || !!item.favorite_at) &&
+      (difficultMinimum === "0" || difficultIds.has(item.id)) &&
       (!filtering || filtered.data?.has(item.id)),
   );
   const dashboard = plan(items, cards, queue, direction);
   const deck =
-    !kind && !filtering && !favorite ? dashboard : plan(matches, cards, queue, direction);
+    !kind && !filtering && !favorite && difficultMinimum === "0" ? dashboard : plan(matches, cards, queue, direction);
   const flash = mode === "fsrs";
   const ids = new Set(matches.map((i) => i.id));
   const candidates = flash
@@ -296,6 +310,7 @@ function Dashboard({
     prepare.isPending ||
     (!flash && quiz.isFetching) ||
     (filtering && filtered.isFetching) ||
+    (difficultMinimum !== "0" && (difficult.isPending || difficult.isFetching || difficult.isError)) ||
     data.isFetching ||
     sync.isPending;
   const reviewed =
@@ -406,6 +421,14 @@ function Dashboard({
             <input type="checkbox" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} />
             Chỉ mục yêu thích
           </label>
+          <label>Sổ từ khó
+            <select aria-label="Sổ từ khó" value={difficultMinimum} onChange={event => setDifficultMinimum(event.target.value)}>
+              <option value="0">Tất cả mục</option>
+              <option value="1">Sai từ 1 lần trong 30 ngày</option>
+              <option value="2">Sai từ 2 lần trong 30 ngày</option>
+            </select>
+          </label>
+          {difficultMinimum !== "0" && difficult.isError && <div role="alert">Không thể tải sổ từ khó. <button type="button" onClick={() => void difficult.refetch()}>Thử lại</button></div>}
           {favorite && <p className="practice-hint">Mục đã nhớ vẫn được lưu trong Yêu thích nhưng cần Học lại để đưa trở về lịch ôn.</p>}
           <div className="practice-fields">
             <label>
@@ -469,7 +492,9 @@ function Dashboard({
             </label>
           </div>
           <p role="status">
-            {loading
+            {difficultMinimum !== "0" && difficult.isError
+              ? "Không thể luyện sổ từ khó cho đến khi tải thành công."
+              : loading
               ? "Đang cập nhật…"
               : !matches.length
                 ? "Không có kiến thức khớp bộ lọc."
