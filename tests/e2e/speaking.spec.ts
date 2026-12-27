@@ -122,3 +122,61 @@ test("speaking filters by level and topic before pagination, and resets on works
   await expect(topic).toHaveValue("");
   await expect(page.getByRole("heading", { name: "Private workspace" })).toBeVisible();
 });
+
+test("mobile focus keeps active filters and supports swipe and keyboard navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 650 });
+  const setup = await organizationFixture(page);
+  await page.goto(`/practice/speaking?language=${jaId}`);
+  const topic = page.getByLabel("Chủ đề", { exact: true });
+  await expect(topic).toBeEnabled();
+  await topic.selectOption(setup.collection.id);
+  await expect(page.getByRole("heading", { name: "中文 學", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Bật chế độ tập trung" }).click();
+  await expect(page.getByRole("button", { name: "Tắt chế độ tập trung" })).toHaveAttribute("aria-pressed", "true");
+  await expect(topic).toBeHidden();
+  await expect(page.getByLabel("Ngôn ngữ", { exact: true })).toBeHidden();
+  await expect(page.locator(".speaking-focus-summary")).toContainText(setup.collection.name as string);
+  await expect(page.getByRole("progressbar", { name: "Tiến độ nhóm" })).toHaveAttribute("value", "1");
+  
+  const text = page.locator(".speaking-text");
+  async function swipe(dx: number, dy: number) {
+    // Fire touch-shaped DOM events in both Chromium and WebKit without
+    // depending on the browser-specific Touch constructor.
+    await text.evaluate((element, { dx, dy }) => {
+      const start = { identifier: 7, clientX: 190, clientY: 150 };
+      const finish = { identifier: 7, clientX: 190 + dx, clientY: 150 + dy };
+      const down = new Event("touchstart", { bubbles: true, cancelable: true });
+      Object.defineProperty(down, "touches", { value: [start] });
+      element.dispatchEvent(down);
+      const up = new Event("touchend", { bubbles: true, cancelable: true });
+      Object.defineProperty(up, "touches", { value: [] });
+      Object.defineProperty(up, "changedTouches", { value: [finish] });
+      element.dispatchEvent(up);
+    }, { dx, dy });
+  }
+  await swipe(-15, -120);
+  await expect(page.getByRole("heading", { name: "中文 學", exact: true })).toBeVisible();
+  await swipe(-120, 3);
+  await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Tiến độ nhóm" })).toHaveAttribute("value", "2");
+  await swipe(120, 3);
+  await expect(page.getByRole("heading", { name: "中文 學", exact: true })).toBeVisible();
+  await text.press("ArrowRight");
+  await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
+
+  const nav = page.getByRole("navigation", { name: "Chuyển bài luyện" });
+  await expect(nav).toBeVisible();
+  await expect.poll(() => nav.evaluate(element => getComputedStyle(element).position)).toBe("sticky");
+  await expect.poll(() => nav.evaluate(element => {
+    const appNav = document.querySelector(".bottom-nav");
+    return !!appNav && element.getBoundingClientRect().bottom <= appNav.getBoundingClientRect().top + 2;
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+
+  await page.getByRole("button", { name: "Xem nghĩa & cách đọc" }).click();
+  await expect(page.getByText("chữ Hán", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tắt chế độ tập trung" }).click();
+  await expect(topic).toHaveValue(setup.collection.id);
+  await expect(page.getByRole("heading", { name: "漢字 日本", exact: true })).toBeVisible();
+  await expect(page.getByText("chữ Hán", { exact: true })).toBeVisible();
+});

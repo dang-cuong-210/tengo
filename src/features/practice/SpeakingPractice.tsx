@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Language } from "../../types/domain";
 import { speakingBatch, speakingPageSize, type SpeakingMode } from "../../services/speaking";
@@ -18,23 +18,30 @@ import "./practice.css";
 export default function SpeakingPractice() {
   const { data } = useWorkspace();
   const [params, setParams] = useSearchParams();
+  const [focused, setFocused] = useState(false);
   if (!data) return null;
   const languages = data.languages.filter(language => !language.is_archived);
   const language = languages.find(language => language.id === params.get("language"))
     ?? languages.find(language => language.id === data.settings.active_language_id) ?? languages[0];
-  return <main className="practice speaking-practice">
+  return <div className={`practice speaking-practice${focused ? " focused" : ""}`}>
     <Link to={language ? `/practice?language=${encodeURIComponent(language.id)}` : "/practice"} className="speaking-entry"><ArrowLeft size={18} /> Luyện tập</Link>
-    <header><h1>Luyện đọc & nói</h1><p className="practice-hint">Đọc thành tiếng, nghe mẫu và tự nghe lại để luyện phát âm.</p></header>
+    <header className="speaking-heading">
+      <div><h1>Luyện đọc & nói</h1>{!focused && <p className="practice-hint">Đọc thành tiếng, nghe mẫu và tự nghe lại để luyện phát âm.</p>}</div>
+      {language && <button type="button" aria-pressed={focused} aria-label={focused ? "Tắt chế độ tập trung" : "Bật chế độ tập trung"} onClick={() => setFocused(!focused)}>
+        {focused ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
+        {focused ? "Thoát" : "Tập trung"}
+      </button>}
+    </header>
     {language ? <>
-      <label>Ngôn ngữ<select aria-label="Ngôn ngữ" value={language.id} onChange={event => setParams({ language: event.target.value }, { replace: true })}>
+      {!focused && <label>Ngôn ngữ<select aria-label="Ngôn ngữ" value={language.id} onChange={event => setParams({ language: event.target.value }, { replace: true })}>
         {languages.map(option => <option key={option.id} value={option.id}>{option.name} · {option.native_name}</option>)}
-      </select></label>
-      <SpeakingWorkspace key={data.profile.id + language.id} userId={data.profile.id} language={language} />
+      </select></label>}
+      <SpeakingWorkspace key={data.profile.id + language.id} userId={data.profile.id} language={language} focused={focused} />
     </> : <Link to="/settings/languages">Thêm ngôn ngữ để luyện tập</Link>}
-  </main>;
+  </div>;
 }
 
-function SpeakingWorkspace({ language, userId }: { language: Language; userId: string }) {
+function SpeakingWorkspace({ language, userId, focused }: { language: Language; userId: string; focused: boolean }) {
   const [mode, setMode] = useState<SpeakingMode>("words");
   const [favorites, setFavorites] = useState(false);
   const [memorized, setMemorized] = useState(false);
@@ -77,6 +84,15 @@ function SpeakingWorkspace({ language, userId }: { language: Language; userId: s
     else if (offset > 0) { setOffset(Math.max(0, offset - speakingPageSize)); setIndex(Number.MAX_SAFE_INTEGER); }
   }
   return <>
+    {focused && <p className="speaking-focus-summary">
+      {[
+        language.name, mode === "words" ? "Từ & cụm từ" : "Câu ví dụ",
+        level ? levels.find(option => option.id === level)?.label ?? "Cấp độ đã chọn" : "",
+        topic ? topics.find(option => option.id === topic)?.name ?? "Chủ đề đã chọn" : "",
+        favorites ? "Yêu thích" : "", memorized ? "Gồm đã nhớ" : "",
+      ].filter(Boolean).join(" · ")}
+    </p>}
+    <div className="speaking-settings" hidden={focused}>
     <div className="practice-pair" aria-label="Loại bài luyện">
       <button type="button" aria-pressed={mode === "words"} onClick={() => { setMode("words"); reset(); }}>Từ & cụm từ</button>
       <button type="button" aria-pressed={mode === "examples"} onClick={() => { setMode("examples"); reset(); }}>Câu ví dụ</button>
@@ -106,13 +122,17 @@ function SpeakingWorkspace({ language, userId }: { language: Language; userId: s
       {metadata.isError && <div className="practice-row"><small role="alert">Chưa tải được cấp độ và chủ đề.</small><button type="button" onClick={() => void metadata.refetch()}>Thử lại bộ lọc</button></div>}
       {(level || topic) && <button type="button" onClick={() => { setLevel(""); setTopic(""); reset(); }}>Bỏ lọc cấp độ & chủ đề</button>}
     </section>
+    </div>
     {query.isPending ? <p role="status">Đang tải bài luyện…</p> : query.isError ? <div className="card"><p role="alert">Không thể tải bài luyện. Vui lòng thử lại.</p><button onClick={() => void query.refetch()} type="button">Thử lại</button></div> : <>
       {card ? <>
-        <div className="practice-row"><small>Nhóm {Math.floor(offset / speakingPageSize) + 1}</small><strong aria-live="polite">{active + 1} / {cards.length}</strong></div>
+        <div className="speaking-progress">
+          <div className="practice-row"><small>Nhóm {Math.floor(offset / speakingPageSize) + 1}</small><strong aria-live="polite">{active + 1} / {cards.length}</strong></div>
+          <progress aria-label="Tiến độ nhóm" value={active + 1} max={cards.length} />
+        </div>
         <ReadingCard key={`${language.id}:${mode}:${favorites}:${memorized}:${level}:${topic}:${offset}:${card.id}`} card={card} languageCode={language.language_code} previous={previous} next={next} />
         <p className="practice-hint speaking-swipe-hint">Vuốt trái / phải trên thẻ để chuyển bài.</p>
       </> : <div className="card"><p>Nhóm này chưa có {mode === "examples" ? "câu ví dụ" : "từ hoặc cụm từ"} phù hợp.</p><Link to="/library">Mở thư viện</Link></div>}
-      <nav className="practice-pair" aria-label="Chuyển bài luyện">
+      <nav className="practice-pair speaking-navigation" aria-label="Chuyển bài luyện">
         <button type="button" onClick={previous} disabled={active === 0 && offset === 0}><ChevronLeft size={18} /> Trước</button>
         <button type="button" onClick={next} disabled={active + 1 >= cards.length && !hasMore}>Tiếp <ChevronRight size={18} /></button>
       </nav>
@@ -124,7 +144,10 @@ function ReadingCard({ card, languageCode, previous, next }: { card: SpeakingCar
   const [busy, setBusy] = useState(false);
   const gesture = useRef<SlideGesture | null>(null);
   return <section className="card speaking-card">
-    <div className="speaking-text" onTouchStart={event => {
+    <div className="speaking-text" tabIndex={0} role="group" aria-label="Thẻ đọc. Vuốt hoặc dùng phím mũi tên để chuyển bài." onKeyDown={event => {
+      if (event.key === "ArrowLeft") { event.preventDefault(); previous(); }
+      else if (event.key === "ArrowRight") { event.preventDefault(); next(); }
+    }} onTouchStart={event => {
       const touch = event.touches[0];
       gesture.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, time: Date.now(), id: touch.identifier } : null;
     }} onTouchCancel={() => { gesture.current = null; }} onTouchEnd={event => {
