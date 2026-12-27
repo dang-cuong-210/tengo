@@ -59,13 +59,20 @@ try {
       assert.equal(
         (
           await query(
-            "select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prosecdef and proname not in ('practice_command','commit_fsrs_review')",
+            "select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prosecdef and p.oid not in ('public.practice_command(text,uuid,jsonb)'::regprocedure,'public.commit_fsrs_review(uuid,jsonb)'::regprocedure,'public.restore_study_history(uuid,uuid,jsonb,jsonb,boolean)'::regprocedure)",
           )
         ).rows[0].n,
         0,
       );
     },
   );
+  await ok("restore RPC is restricted to the service role",async()=>{
+    const signature="public.restore_study_history(uuid,uuid,jsonb,jsonb,boolean)";
+    for(const role of ["anon","authenticated","service_role"]){
+      const {rows}=await query("select has_function_privilege($1,$2,'EXECUTE') as allowed",[role,signature]);
+      assert.equal(rows[0].allowed,role==="service_role");
+    }
+  });
   await as(a);
   await ok("account initialization is idempotent", async () => {
     await sql(
