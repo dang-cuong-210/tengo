@@ -65,6 +65,7 @@ const KnowledgeEditor = lazy(
 const KnowledgeRestore = lazy(() => import("../../features/library/KnowledgeRestore"));
 const KnowledgeExport = lazy(() => import("../../features/library/KnowledgeExport"));
 const StudyHistoryExport = lazy(() => import("../../features/library/StudyHistoryExport"));
+const StudyHistoryRestore = lazy(() => import("../../features/library/StudyHistoryRestore"));
 const KnowledgeImport = lazy(() => import("../../features/library/KnowledgeImport"));
 const CollectionsView = lazy(() =>
   import("../../features/library/CollectionsView").then((module) => ({
@@ -179,6 +180,7 @@ export function Router() {
                 <Route path="import" element={<KnowledgeImport />} />
                 <Route path="export" element={<KnowledgeExport />} />
                 <Route path="history-export" element={<StudyHistoryExport />} />
+                <Route path="history-restore" element={<StudyHistoryRestore />} />
                 <Route path="restore" element={<KnowledgeRestore />} />
                 <Route path="items/:id/edit" element={<KnowledgeEditor />} />
                 <Route path="category/:kind" element={<CategoryView />} />

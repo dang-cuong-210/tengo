@@ -65,7 +65,7 @@ export default function StudyHistoryExport() {
     <section className="card knowledge-export" aria-label="Sao lưu lịch sử học">
       <div className="export-note">
         <p>Tệp JSON chứa thẻ ôn, trạng thái FSRS trước và sau mỗi lần ôn, phiên luyện tập, câu trả lời và tham chiếu kiến thức.</p>
-        <p>Để sao lưu cả nội dung kiến thức, hãy <Link to="/library/export">xuất thư viện JSON</Link> riêng. Chưa hỗ trợ khôi phục lịch sử học.</p>
+        <p>Để sao lưu cả nội dung kiến thức, hãy <Link to="/library/export">xuất thư viện JSON</Link> riêng. <Link to="/library/history-restore">Kiểm tra bản sao trước khi khôi phục</Link> (chưa nhập dữ liệu).</p>
         <p>Tối đa 20.000 bản ghi và 20 MB. Hãy tạm dừng luyện tập trên mọi thiết bị trong lúc chuẩn bị tệp. Giữ tệp ở nơi riêng tư.</p>
       </div>
       <div className="metadata-actions">

@@ -1,6 +1,6 @@
 import { SpeechSettings } from "../speech/SpeechSettings";
 import { Link } from "react-router-dom";
-import { Languages, UserRound, ArrowUpRight, Download } from "lucide-react";
+import { Languages, UserRound, ArrowUpRight, Download, FileUp } from "lucide-react";
 import { Form } from "../../components/ui/Form";
 import { useWorkspace, useWorkspaceAction } from "../../hooks/useWorkspace";
 import { workspaceService } from "../../services/workspace";
@@ -53,6 +53,9 @@ export function SettingsPage() {
           </Link>
           <Link className="settings-link" to="/library/history-export">
             <Download size={20} /> Sao lưu lịch sử học <ArrowUpRight size={18} />
+          </Link>
+          <Link className="settings-link" to="/library/history-restore">
+            <FileUp size={20} /> Kiểm tra bản sao FSRS <ArrowUpRight size={18} />
           </Link>
         </section>
         <SpeechSettings
