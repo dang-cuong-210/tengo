@@ -324,3 +324,25 @@
 .exam-clock strong { font-size: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--primary); }
 .exam-clock.expired strong { color: var(--error); }
 .exam-grade { font-weight: 600; color: var(--primary); }
+
+.history-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.history-overview div { display: grid; gap: 6px; min-width: 0; }
+.history-overview strong { font-size: clamp(20px,5vw,28px); color: var(--primary); }
+.history-trend, .history-list, .history-detail, .history-answers { display: grid; gap: 12px; min-width: 0; }
+.history-bar { display: grid; grid-template-columns: minmax(68px, auto) minmax(0,1fr) 42px; gap: 9px; align-items: center; }
+.history-bar strong { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.history-track { height: 10px; border-radius: 99px; background: var(--border); overflow: hidden; }
+.history-track > div { height: 100%; background: var(--primary); border-radius: inherit; }
+.history-session { display: grid; gap: 10px; }
+.history-disclosure { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,auto) 18px; text-align: left; background: transparent; border: 0; align-items: center; padding: 6px 0; gap: 10px; width: 100%; }
+.history-disclosure > div, .history-answer > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.history-disclosure small, .history-answer small { color: var(--muted); font-weight: 400; white-space: normal; }
+.history-disclosure .history-score { text-align: right; }
+.history-score strong { color: var(--primary); font-size: 20px; }
+.history-disclosure[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.history-detail { border-top: 1px solid var(--border); padding-top: 12px; }
+.practice .history-filter { display: flex; flex-direction: row; align-items: center; gap: 9px; }
+.history-filter input { width: 18px; height: 18px; accent-color: var(--primary); }
+.history-answer { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.history-answer .history-correct { color: var(--success); font-weight: 600; }
+.history-answer .history-wrong { color: var(--error); font-weight: 600; }

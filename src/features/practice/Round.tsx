@@ -12,6 +12,7 @@ import { refreshStatistics } from "../../hooks/useStatistics";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, RotateCw, Timer } from "lucide-react";
 import { secondsRemaining, formatRemaining, deadlinePassed } from "./examClock";
+import { recordExam } from "./examMetadata";
 import type { Language } from "../../types/domain";
 import type { PracticeMode, ReviewDirection } from "../../types/practice";
 import { practiceService as service } from "../../services/practice";
@@ -138,6 +139,7 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
     queryKey: ["session", language.user_id, language.id, id],
     queryFn: async () => {
       const session = await service.start(language.id, id, mode);
+      if (run.exam && session.id === id) recordExam(language, id, questions.length);
       if (session.ended_at) clear(language, id);
       return session;
     },

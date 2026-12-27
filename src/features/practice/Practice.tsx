@@ -72,6 +72,10 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
             <div><strong>Sổ từ khó</strong><p>Ôn lại những mục đã trả lời sai trong 30 ngày gần nhất.</p></div>
             <ArrowRight size={20} aria-hidden="true" />
           </Link>
+          <Link className="card speaking-entry" to={`/practice/history?language=${encodeURIComponent(language.id)}`}>
+            <div><strong>Lịch sử kiểm tra</strong><p>Xem lại điểm số, câu sai và tiến bộ qua từng phiên.</p></div>
+            <ArrowRight size={20} aria-hidden="true" />
+          </Link>
           <Link className="card speaking-entry" to={`/practice/speaking?language=${encodeURIComponent(language.id)}`}>
             <div><strong>Luyện đọc & nói</strong><p>Nghe mẫu, đọc thành tiếng và nghe lại giọng của mình.</p></div>
             <ArrowRight size={20} aria-hidden="true" />

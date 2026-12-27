@@ -80,6 +80,7 @@ const CollectionView = lazy(() =>
 const Practice = lazy(() => import("../../features/practice/Practice"));
 const SpeakingPractice = lazy(() => import("../../features/practice/SpeakingPractice"));
 const DifficultPractice = lazy(() => import("../../features/practice/DifficultPractice"));
+const ExamHistory = lazy(() => import("../../features/practice/ExamHistory"));
 import AiTutor from "../../features/ai-tutor/AiTutor";
 const Statistics = lazy(() => import("../../features/statistics/Statistics"));
 import { ThemeSync } from "../providers/ThemeSync";
@@ -202,6 +203,7 @@ export function Router() {
               <Route path="/practice" element={<Practice />} />
               <Route path="/practice/speaking" element={<SpeakingPractice />} />
               <Route path="/practice/difficult" element={<DifficultPractice />} />
+              <Route path="/practice/history" element={<ExamHistory />} />
               <Route path="/ai-tutor" element={<AiTutor />} />
               <Route path="/statistics" element={<Statistics />} />
               <Route path="/settings" element={<SettingsPage />} />

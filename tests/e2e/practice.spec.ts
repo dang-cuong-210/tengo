@@ -316,6 +316,9 @@ test("custom exam uses topic, level and kind; delays feedback and never changes 
   await page.getByRole("button", { name: "Bắt đầu kiểm tra · 1 câu" }).click();
   await expect(page.locator(".practice-face")).toContainText("漢字 日本");
   await expect(page.locator(".practice-pair button")).toHaveCount(4);
+  const recorded = await page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "[]"), "tengo.exam.history.v1:" + uid + ":" + jaId);
+  expect(recorded).toHaveLength(1);
+  expect(recorded[0].total).toBe(1);
   await page.getByRole("button", { name: /hoa/ }).click();
   await expect(page.getByText("Đã lưu câu trả lời.")).toBeVisible();
   await expect(page.locator(".practice-pair .right")).toHaveCount(0);
