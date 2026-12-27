@@ -10,7 +10,8 @@ import {
 } from "./resume";
 import { refreshStatistics } from "../../hooks/useStatistics";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, RotateCw } from "lucide-react";
+import { CircleCheck, RotateCw, Timer } from "lucide-react";
+import { secondsRemaining, formatRemaining } from "./examClock";
 import type { Language } from "../../types/domain";
 import type { PracticeMode, ReviewDirection } from "../../types/practice";
 import { practiceService as service } from "../../services/practice";
@@ -22,6 +23,7 @@ export interface Run {
   language: Language;
   mode: PracticeMode;
   exam?: boolean;
+  examMinutes?: number;
   direction: ReviewDirection;
   questions: Question[];
   checkpoint?: Snapshot;
@@ -80,6 +82,26 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
   );
   const current = useRef(snapshot);
   const index = snapshot.index;
+  const deadline = snapshot.deadlineAt;
+  const [remaining, setRemaining] = useState(() => secondsRemaining(deadline, Date.now()));
+  const expired = remaining === 0;
+  const autoSubmitted = useRef(false);
+  useEffect(() => {
+    if (deadline === undefined) return;
+    const tick = () => {
+      const seconds = secondsRemaining(deadline, Date.now())!;
+      setRemaining(previous => Math.min(previous ?? seconds, seconds));
+      if (seconds === 0) window.clearInterval(interval);
+    };
+    const interval = window.setInterval(tick, 250);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [deadline]);
   const [limited, setLimited] = useState(false);
   const [offline, setOffline] = useState(() => !navigator.onLine);
   useEffect(() => {
@@ -136,6 +158,21 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
     },
   });
   const result = end.data ?? (start.data?.ended_at ? start.data : undefined);
+  const canFinish = !snapshot.answer || snapshot.confirmed;
+  const { mutate: submit, isIdle: waiting } = end;
+  // The deadline never discards a response selected before expiry. Wait for
+  // its idempotent save before finishing, and allow retry if offline.
+  useEffect(() => {
+    if (!expired || !start.data || start.data.ended_at || result || !canFinish || !waiting || autoSubmitted.current) return;
+    autoSubmitted.current = true;
+    const latest = read(language);
+    if (latest && (latest.id !== id || latest.index !== snapshot.index ||
+      (!!latest.answer && !latest.confirmed) || (!!latest.answer && !snapshot.answer))) {
+      window.alert("Phiên đã thay đổi ở cửa sổ khác. Vui lòng tải lại để nộp bài.");
+      return;
+    }
+    submit();
+  }, [expired, start.data, result, canFinish, waiting, language, id, snapshot.index, snapshot.answer, submit]);
   if (result)
     return (
       <section className="card practice-summary">
@@ -162,7 +199,11 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
               ? "Đã lưu kết quả. Lịch FSRS không thay đổi."
               : "Đã lưu kết quả và cập nhật lịch ôn FSRS."}
         </p>
-        {run.exam && <ExamReview run={run} snapshot={snapshot} answerCount={result.answer_count} />}
+        {run.exam && <>
+          <p className="exam-grade">Điểm toàn đề: {result.correct_count}/{questions.length} · {Math.round(result.correct_count / questions.length * 100)}%</p>
+          {result.answer_count < questions.length && <p className="practice-hint">Chưa trả lời {questions.length - result.answer_count} câu.</p>}
+          <ExamReview run={run} snapshot={snapshot} answerCount={result.answer_count} />
+        </>}
         <button className="primary" onClick={onDone}>
           Về trang luyện tập
         </button>
@@ -198,11 +239,18 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
           Chưa thể kết thúc phiên. Các câu đã lưu vẫn được giữ lại.
         </p>
       )}
+      {remaining !== undefined && <div className={expired ? "card exam-clock expired" : "card exam-clock"}>
+        <span><Timer size={19} aria-hidden="true" /> Thời gian còn lại</span>
+        <strong role="timer" aria-label="Thời gian còn lại">{formatRemaining(remaining)}</strong>
+      </div>}
+      {expired && <p role="status">{canFinish ? "Hết giờ. Đang nộp bài…" : "Hết giờ. Hãy đồng bộ câu đã chọn để hoàn tất bài kiểm tra."}</p>}
+      {expired && end.isError && canFinish && <button type="button" className="primary" onClick={() => submit()}>Thử nộp lại</button>}
       <Turn
         key={index}
         run={run}
         index={index}
         finishing={end.isPending}
+        expired={expired}
         finish={() => end.mutate()}
         snapshot={snapshot}
         persist={persist}
@@ -240,6 +288,7 @@ function Turn({
   run,
   index,
   finishing,
+  expired,
   finish,
   next,
   snapshot,
@@ -250,6 +299,7 @@ function Turn({
   run: Run;
   index: number;
   finishing: boolean;
+  expired: boolean;
   finish: () => void;
   next: () => void;
 }) {
@@ -278,7 +328,7 @@ function Turn({
   const total = run.questions.length;
   const last = index === total - 1;
   function answer(at: number, value: Pick<Answer, "choice" | "rating">) {
-    if (selection || busy) return;
+    if (selection || busy || expired || (snapshot.deadlineAt !== undefined && Date.now() >= snapshot.deadlineAt)) return;
     const entry = {
       ...value,
       ms: Math.min(3600000, Math.max(0, Math.round(at - since))),
@@ -320,7 +370,7 @@ function Turn({
             {options.map((option, i) => (
               <button
                 key={option}
-                disabled={!!selection || busy}
+                disabled={!!selection || busy || expired}
                 className={
                   !run.exam && done && option === back
                     ? "right"
@@ -411,7 +461,7 @@ function Turn({
           </button>
         </div>
       )}
-      {done && (
+      {done && !expired && (
         <button
           className="primary"
           disabled={busy}
@@ -420,7 +470,7 @@ function Turn({
           {last ? run.exam ? "Nộp bài" : "Xem tổng kết" : "Câu tiếp theo"}
         </button>
       )}
-      {!(done && last) && (
+      {!expired && !(done && last) && (
         <button
           disabled={busy}
           onClick={() => {

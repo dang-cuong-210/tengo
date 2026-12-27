@@ -129,11 +129,16 @@ test("exam checkpoint preserves validated choices and remains backward-compatibl
     item: { ...item, id: crypto.randomUUID() },
     options: items.map(row => row.meaning),
   }));
-  const exam = initial({ id: crypto.randomUUID(), mode: "manual", exam: true, language, direction: "forward", questions });
+  const now = Date.now();
+  const exam = initial({ id: crypto.randomUUID(), mode: "manual", exam: true, examMinutes: 5, language, direction: "forward", questions });
   expect(exam.examResponses).toEqual([]);
+  expect(exam.deadlineAt).toBeGreaterThanOrEqual(now + 300_000);
+  expect(exam.deadlineAt).toBeLessThanOrEqual(Date.now() + 300_000);
   const answered = { ...exam, index: 1, examResponses: [{ index: 0, choice: "hoa" }] };
   expect(write(language, answered)).toBe(true);
   expect(read(language)).toEqual(answered);
+  expect(write(language, { ...answered, deadlineAt: now - 1000 })).toBe(true);
+  expect(read(language)?.deadlineAt).toBe(now - 1000);
   expect(write(language, { ...answered, examResponses: [] })).toBe(true);
   expect(read(language)).toBeUndefined();
   expect(write(language, { ...answered, examResponses: [{ index: 0, choice: "not an option" }] })).toBe(true);

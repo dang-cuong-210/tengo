@@ -201,6 +201,7 @@ function Dashboard({
   const [topic, setTopic] = useState("");
   const [level, setLevel] = useState("");
   const [size, setSize] = useState("10");
+  const [examMinutes, setExamMinutes] = useState("0");
   const key = ["practice", language.user_id, id];
   const data = useQuery({
     queryKey: key,
@@ -379,6 +380,7 @@ function Dashboard({
                 language,
                 mode,
                 exam,
+                examMinutes: exam && examMinutes !== "0" ? Number(examMinutes) : undefined,
                 direction,
                 questions,
               });
@@ -501,7 +503,14 @@ function Dashboard({
                 onChange={(e) => setSize(e.target.value)}
               />
             </label>
+            {exam && <label>Giới hạn thời gian
+              <select value={examMinutes} onChange={event => setExamMinutes(event.target.value)}>
+                <option value="0">Không giới hạn</option>
+                {[5, 10, 15, 30, 60].map(minutes => <option key={minutes} value={minutes}>{minutes} phút</option>)}
+              </select>
+            </label>}
           </div>
+          {exam && examMinutes !== "0" && <p className="practice-hint">Đồng hồ bắt đầu khi mở đề; thời gian vẫn chạy khi đóng app hoặc tải lại.</p>}
           <p role="status">
             {difficultMinimum !== "0" && difficult.isError
               ? "Không thể luyện sổ từ khó cho đến khi tải thành công."

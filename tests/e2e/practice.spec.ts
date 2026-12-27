@@ -1,7 +1,7 @@
 import { speechFixture, speechCalls } from "./speechFixture";
 import { test, expect, type Page } from "@playwright/test";
 import { organizationFixture } from "./organizationFixture";
-import { jaId, enId } from "./fixture";
+import { jaId, enId, uid } from "./fixture";
 async function setup(page: Page, scheduled = false, mandarin = false, favorite = false) {
   const { tables, first, languages } = await organizationFixture(page);
   if (mandarin)
@@ -360,5 +360,42 @@ test("custom exam resumes after reload without revealing answers or losing previ
   await expect(detail.locator("article")).toHaveCount(2);
   await expect(detail.locator("article").first()).toContainText("Câu trả lời: " + firstChoice);
   expect(state.manual).toHaveLength(2);
+  expect(state.reviews).toHaveLength(0);
+});
+
+
+test("timed exam keeps its deadline across reload and auto-submits answered questions when expired", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await setup(page);
+  await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
+  await page.getByLabel("Chủ đề", { exact: true }).selectOption({ label: "Nhật ngữ" });
+  await page.getByLabel("Số câu").fill("2");
+  await page.getByLabel("Giới hạn thời gian").selectOption("5");
+  await page.getByRole("button", { name: "Bắt đầu kiểm tra · 2 câu" }).click();
+  await expect(page.getByRole("timer", { name: "Thời gian còn lại" })).toHaveText(/^0[45]:[0-5]\d$/);
+  const front = await page.locator(".practice-face strong").innerText();
+  const correct = front === "漢字 日本" ? "chữ Hán" : "tiếng Trung";
+  await page.getByRole("button", { name: new RegExp(correct) }).click();
+  await expect(page.getByText("Đã lưu câu trả lời.")).toBeVisible();
+  await page.getByText("Câu tiếp theo").click();
+  await expect(page.getByText("Câu 2 / 2")).toBeVisible();
+  await fits(page);
+  // Simulate time spent away from the application without an actual five-minute wait.
+  const deadline = await page.evaluate(key => {
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    const original = saved.deadlineAt;
+    saved.deadlineAt = Date.now() - 1000;
+    localStorage.setItem(key, JSON.stringify(saved));
+    return original;
+  }, "tengo.practice.v1:" + uid + ":" + jaId);
+  expect(deadline).toBeGreaterThan(Date.now());
+  await page.reload();
+  await page.getByText("Tiếp tục phiên").click();
+  await expect(page.getByRole("heading", { name: "Kết quả kiểm tra" })).toBeVisible();
+  await expect(page.getByText("Điểm toàn đề: 1/2 · 50%")).toBeVisible();
+  await expect(page.getByText("Chưa trả lời 1 câu.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Chi tiết bài kiểm tra" }).locator("article")).toHaveCount(1);
+  expect(state.manual).toHaveLength(1);
+  expect(state.commands.filter(command => command === "finish")).toHaveLength(1);
   expect(state.reviews).toHaveLength(0);
 });

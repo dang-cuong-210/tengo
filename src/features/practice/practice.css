@@ -319,3 +319,8 @@
   .practice-mode-options { gap: 6px; }
   .practice-mode-options button { font-size: 13px; }
 }
+
+.exam-clock { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.exam-clock strong { font-size: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--primary); }
+.exam-clock.expired strong { color: var(--error); }
+.exam-grade { font-weight: 600; color: var(--primary); }
