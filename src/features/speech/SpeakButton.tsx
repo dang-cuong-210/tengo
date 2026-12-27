@@ -12,11 +12,17 @@ import {
 // utterance; stale events cannot reset a newer button.
 let active:
   { utterance: SpeechSynthesisUtterance; stop: () => void } | undefined;
+export function stopCurrentSpeech() {
+  if (!active) return;
+  active.stop();
+  synthesizer()?.cancel();
+}
 type Props = {
   text: string;
   languageCode: string;
   label?: string;
   compact?: boolean;
+  disabled?: boolean;
 };
 export function SpeakButton(props: Props) {
   return (
@@ -31,6 +37,7 @@ function SpeechControl({
   languageCode,
   label = "Nghe phát âm",
   compact = false,
+  disabled = false,
 }: Props) {
   const own = useRef<SpeechSynthesisUtterance | undefined>(undefined);
   const [playing, setPlaying] = useState(false);
@@ -50,7 +57,7 @@ function SpeechControl({
   );
 
   function play() {
-    if (!api || !lang || !text.trim()) return;
+    if (disabled || !api || !lang || !text.trim()) return;
     setError("");
     const wasPlaying = !!own.current && active?.utterance === own.current;
     // Cancel only an existing queue; avoid a needless cancel before a fresh
@@ -112,7 +119,7 @@ function SpeechControl({
               ? "Dừng phát âm"
               : label
         }
-        disabled={!api || !lang}
+        disabled={disabled || !api || !lang}
         onClick={play}
       >
         {playing ? (

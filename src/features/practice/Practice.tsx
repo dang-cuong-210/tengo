@@ -35,8 +35,9 @@ export default function Practice() {
 }
 function PracticePage({ workspace }: { workspace: Workspace }) {
   const languages = workspace.languages.filter((l) => !l.is_archived);
+  const [params] = useSearchParams();
   const [selected, setSelected] = useState(
-    workspace.settings.active_language_id,
+    params.get("language") ?? workspace.settings.active_language_id,
   );
   const language = languages.find((l) => l.id === selected) ?? languages[0];
   const [run, setRun] = useState<Run>();
@@ -66,6 +67,10 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
               ))}
             </select>
           </label>
+          <Link className="card speaking-entry" to={`/practice/speaking?language=${encodeURIComponent(language.id)}`}>
+            <div><strong>Luyện đọc & nói</strong><p>Nghe mẫu, đọc thành tiếng và nghe lại giọng của mình.</p></div>
+            <ArrowRight size={20} aria-hidden="true" />
+          </Link>
           <Setup
             key={language.id}
             language={language}

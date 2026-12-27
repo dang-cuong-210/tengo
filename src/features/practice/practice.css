@@ -197,3 +197,37 @@
     gap: 12px;
   }
 }
+
+.speaking-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--primary);
+  text-decoration: none;
+}
+.speaking-entry.card { justify-content: space-between; }
+.speaking-entry p { margin: 4px 0 0; color: var(--muted); }
+.speaking-filters { display: flex; flex-wrap: wrap; gap: 14px; }
+.speaking-filters label { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; }
+.speaking-filters input { width: 18px; height: 18px; accent-color: var(--primary); }
+.speaking-card, .speaking-record { display: grid; gap: 14px; min-width: 0; }
+.speaking-text {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  min-height: clamp(140px, 25dvh, 260px);
+  touch-action: pan-y pinch-zoom;
+  overflow-wrap: anywhere;
+}
+.speaking-text h2 { font-size: clamp(23px, 5vw, 40px); margin: 12px 0; white-space: pre-wrap; }
+.speaking-card .speech-control { justify-content: center; flex-wrap: wrap; }
+.speaking-card .speech-button { width: 100%; justify-content: center; min-height: 44px; }
+.speaking-answer { padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+.speaking-answer p { margin: 5px 0; white-space: pre-wrap; }
+.speaking-record { border-top: 1px solid var(--border); padding-top: 16px; }
+.speaking-record small { color: var(--muted); }
+.speaking-record audio { width: 100%; max-width: 100%; }
+.speaking-mic { min-height: 48px; justify-content: center; }
+.speaking-mic.recording { color: var(--primary); border-color: var(--primary); }
+.speaking-swipe-hint { text-align: center; margin: 0; font-size: 13px; }
+.speaking-practice nav button { min-height: 44px; justify-content: center; }
