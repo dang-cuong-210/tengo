@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { readSavedGroups, findSavedGroup, saveGroupSelection, removeSavedGroup, savedGroupLimit } from "./savedGroups";
+import { readSavedGroups, findSavedGroup, saveGroupSelection, removeSavedGroup, savedGroupLimit, groupNameLimit, groupCategoryLimit, groupSearchKey, savedGroupName, updateSavedGroupMetadata } from "./savedGroups";
 import { groupPracticePath } from "./librarySelection";
 import { readGroupProgress, recordGroupProgress, resetGroupProgress } from "./groupProgress";
 const userId = "11111111-1111-4111-8111-111111111111";
@@ -43,4 +43,35 @@ test("saved group capacity and corrupt records never silently overwrite existing
   expect(saveGroupSelection(selection)).toBe("unavailable");
   expect(localStorage.getItem(key)).toBe("not JSON");
   localStorage.removeItem(key);
+});
+
+test("group metadata edits are backward compatible and preserve selected IDs and progress", () => {
+  localStorage.removeItem(key);
+  resetGroupProgress(selection);
+  expect(saveGroupSelection(selection)).toBe("saved");
+  const original = findSavedGroup(userId, workspaceId, groupId)!;
+  expect(savedGroupName(original)).toBe("Nhóm 2 mục");
+  recordGroupProgress(selection, [itemA]);
+  expect(updateSavedGroupMetadata(userId, workspaceId, groupId, { name: " Tiếng Nhật N1 ", category: " JLPT " }).saved).toBe(true);
+  const edited = findSavedGroup(userId, workspaceId, groupId)!;
+  expect(edited).toEqual({ ...original, name: "Tiếng Nhật N1", category: "JLPT" });
+  expect(savedGroupName(edited)).toBe("Tiếng Nhật N1");
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  expect(updateSavedGroupMetadata(other, workspaceId, groupId, { name: "wrong scope", category: "" }).saved).toBe(false);
+  expect(updateSavedGroupMetadata(userId, workspaceId, groupId, { name: "x".repeat(groupNameLimit + 1), category: "" }).saved).toBe(false);
+  expect(updateSavedGroupMetadata(userId, workspaceId, groupId, { name: "", category: "x".repeat(groupCategoryLimit + 1) }).saved).toBe(false);
+  expect(findSavedGroup(userId, workspaceId, groupId)).toEqual(edited);
+  expect(saveGroupSelection(selection)).toBe("saved");
+  expect(findSavedGroup(userId, workspaceId, groupId)).toEqual(edited);
+  expect(updateSavedGroupMetadata(userId, workspaceId, groupId, { name: " ", category: " " }).saved).toBe(true);
+  expect(findSavedGroup(userId, workspaceId, groupId)).toEqual(original);
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  resetGroupProgress(selection);
+  localStorage.removeItem(key);
+});
+
+test("group search matches accents and fullwidth Latin without confusing voiced kana", () => {
+  expect(groupSearchKey("TIẾNG NHẬT – ĐỌC")).toBe("tieng nhat – doc");
+  expect(groupSearchKey(" Ｎ１ ")).toBe("n1");
+  expect(groupSearchKey("ば")).not.toBe(groupSearchKey("は"));
 });

@@ -204,3 +204,83 @@ test("large groups split at 50, persist confirmed progress across reload and do 
   await page.goto(groupUrl);
   await expect(page.getByRole("heading", { name: "Không tìm thấy nhóm đã chọn" })).toBeVisible();
 });
+
+test("saved groups can be named, categorized, searched and filtered without losing progress", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const state = await organizationFixture(page);
+  const [first, second] = state.tables.knowledge_items;
+  for (const [title, meaning] of [["花", "hoa"], ["山", "núi"]]) {
+    state.tables.knowledge_items.push({
+      ...first, id: crypto.randomUUID(), title, meaning, normalized_title: title,
+      attributes: { reading: title },
+    });
+  }
+  state.tables.review_cards = [];
+  const answers: Record<string, unknown>[] = [];
+  await page.route("**/rest/v1/rpc/practice_command", route => {
+    const { p_language_id, p_command, p_payload } = route.request().postDataJSON();
+    expect(p_language_id).toBe(jaId);
+    if (p_command === "manual_answer") answers.push(p_payload);
+    const current = answers.filter(answer => answer.session_id === p_payload.session_id);
+    const correct = current.filter(answer => answer.is_correct).length;
+    return route.fulfill({ json: p_command === "finish" ? {
+      answer_count: current.length, correct_count: correct,
+      accuracy: current.length ? correct / current.length : 0, total_response_ms: 100,
+    } : { id: p_payload.session_id } });
+  });
+  const createNamedGroup = async (title: string, name: string, category: string) => {
+    await page.goto("/library/category/all");
+    await page.getByRole("button", { name: "Chọn nhiều", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Chọn: " + title, exact: true }).check();
+    await page.getByRole("button", { name: "Luyện nhóm đã chọn", exact: true }).click();
+    const group = page.getByRole("region", { name: "Luyện nhóm đã chọn" });
+    await group.getByRole("button", { name: "Đặt tên nhóm" }).click();
+    await group.getByRole("textbox", { name: "Tên nhóm" }).fill(name);
+    await group.getByRole("textbox", { name: "Nhãn phân loại" }).fill(category);
+    await group.getByRole("button", { name: "Lưu tên và nhãn" }).click();
+    await expect(group.getByText(name, { exact: true })).toBeVisible();
+  };
+  await createNamedGroup(first.title, "N1 – Từ công việc", "JLPT");
+  await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
+  await page.locator(".practice-pair button").first().click();
+  await page.getByRole("button", { name: "Xem tổng kết" }).click();
+  await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
+  await expect(page.getByRole("region", { name: "Luyện nhóm đã chọn" }).getByText("Đã luyện 1/1 mục")).toBeVisible();
+  await createNamedGroup(second.title, "Ôn cuối tuần", "Cuối tuần");
+  await page.goto("/practice");
+  const saved = page.getByRole("region", { name: "Nhóm đang luyện" });
+  const groupA = saved.locator(".saved-group-row").filter({ hasText: "N1 – Từ công việc" });
+  const groupB = saved.locator(".saved-group-row").filter({ hasText: "Ôn cuối tuần" });
+  await expect(groupA).toBeVisible();
+  await expect(groupB).toBeVisible();
+  await expect(groupA.getByText("Đã luyện hết", { exact: true })).toBeVisible();
+  const search = saved.getByRole("searchbox", { name: "Tìm nhóm" });
+  await search.fill("tu cong viec");
+  await expect(groupA).toBeVisible();
+  await expect(groupB).toHaveCount(0);
+  await search.fill("");
+  const status = saved.getByRole("combobox", { name: "Trạng thái nhóm" });
+  await status.selectOption("complete");
+  await expect(groupA).toBeVisible();
+  await expect(groupB).toHaveCount(0);
+  await status.selectOption("pending");
+  await expect(groupB).toBeVisible();
+  await expect(groupA).toHaveCount(0);
+  await status.selectOption("all");
+  await saved.getByRole("combobox", { name: "Nhãn nhóm" }).selectOption({ label: "Cuối tuần" });
+  await expect(groupB).toBeVisible();
+  await expect(groupA).toHaveCount(0);
+  await saved.getByRole("button", { name: "Bỏ bộ lọc" }).click();
+  await groupB.getByRole("button", { name: "Đổi tên nhóm" }).click();
+  await groupB.getByRole("textbox", { name: "Tên nhóm" }).fill("Ôn N2");
+  await groupB.getByRole("textbox", { name: "Nhãn phân loại" }).fill("JLPT N2");
+  await groupB.getByRole("button", { name: "Lưu tên và nhãn" }).click();
+  await page.reload();
+  await expect(saved.getByText("Ôn N2", { exact: true })).toBeVisible();
+  await expect(groupA.getByText("Đã luyện hết", { exact: true })).toBeVisible();
+  await saved.getByRole("combobox", { name: "Nhãn nhóm" }).selectOption({ label: "JLPT N2" });
+  await expect(saved.getByText("Ôn N2", { exact: true })).toBeVisible();
+  await expect(groupA).toHaveCount(0);
+  expect(answers).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

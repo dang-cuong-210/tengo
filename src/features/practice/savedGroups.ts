@@ -5,9 +5,17 @@ import { groupIdSchema, librarySelectionSchema, type LibraryPracticeSelection } 
 export const savedGroupLimit = 20;
 const scopeSchema = z.object({ userId: libraryIdSchema, workspaceId: libraryIdSchema });
 const savedSelectionSchema = librarySelectionSchema.extend({ groupId: groupIdSchema });
+export const groupNameLimit = 80;
+export const groupCategoryLimit = 40;
+const metadataSchema = z.object({
+  name: z.string().trim().max(groupNameLimit),
+  category: z.string().trim().max(groupCategoryLimit),
+});
 const savedGroupSchema = z.object({
   selection: savedSelectionSchema,
   createdAt: z.number().int().nonnegative().max(8640000000000000),
+  name: metadataSchema.shape.name.optional(),
+  category: metadataSchema.shape.category.optional(),
 });
 const groupsSchema = z.array(savedGroupSchema).max(savedGroupLimit)
   .refine(groups => new Set(groups.map(group => group.selection.groupId)).size === groups.length);
@@ -59,6 +67,37 @@ export function removeSavedGroup(userId: string, workspaceId: string, groupId: s
   const previous = readSavedGroups(userId, workspaceId);
   if (!previous.saved || !groupIdSchema.safeParse(groupId).success) return { ...previous, saved: false };
   const groups = previous.groups.filter(group => group.selection.groupId !== groupId);
+  try {
+    localStorage.setItem(keyFor(userId, workspaceId), JSON.stringify(groups));
+    return { groups, saved: true };
+  } catch {
+    return { ...previous, saved: false };
+  }
+}
+
+export function savedGroupName(group: SavedGroup) {
+  return group.name || `Nhóm ${group.selection.ids.length} mục`;
+}
+
+// Accent-insensitive for Latin/Vietnamese text, preserving kana voicing marks.
+export function groupSearchKey(value: string) {
+  return value.normalize("NFKC").trim().toLocaleLowerCase("vi-VN").normalize("NFD")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1").replace(/đ/g, "d").normalize("NFC");
+}
+
+export function updateSavedGroupMetadata(
+  userId: string, workspaceId: string, groupId: string,
+  value: { name: string; category: string },
+): ReadResult {
+  const previous = readSavedGroups(userId, workspaceId);
+  const parsed = metadataSchema.safeParse(value);
+  if (!previous.saved || !parsed.success || !groupIdSchema.safeParse(groupId).success ||
+      !previous.groups.some(group => group.selection.groupId === groupId)) {
+    return { ...previous, saved: false };
+  }
+  const groups = previous.groups.map(group => group.selection.groupId === groupId ? {
+    ...group, name: parsed.data.name || undefined, category: parsed.data.category || undefined,
+  } : group);
   try {
     localStorage.setItem(keyFor(userId, workspaceId), JSON.stringify(groups));
     return { groups, saved: true };
