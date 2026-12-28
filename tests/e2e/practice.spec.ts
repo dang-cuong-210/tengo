@@ -226,6 +226,8 @@ test("offline quiz, workspace isolation, retry and restored progress", async ({
   await expect(page.getByText(/Mất kết nối/)).toBeVisible();
   await options.first().click();
   await expect(page.getByRole("button", { name: "Thử lưu lại" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kết thúc sớm" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Câu tiếp theo" })).toHaveCount(0);
   expect(state.manual).toHaveLength(0);
   await context.setOffline(false);
   await page.reload();
@@ -400,5 +402,59 @@ test("timed exam keeps its deadline across reload and auto-submits answered ques
   await expect(page.getByRole("region", { name: "Chi tiết bài kiểm tra" }).locator("article")).toHaveCount(1);
   expect(state.manual).toHaveLength(1);
   expect(state.commands.filter(command => command === "finish")).toHaveLength(1);
+  expect(state.reviews).toHaveLength(0);
+});
+
+
+test("mobile practice swipe only advances a saved question and keeps submit explicit", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  const state = await setup(page);
+  await page.getByRole("button", { name: "Trắc nghiệm", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Số câu" }).fill("2");
+  await page.getByRole("button", { name: "Bắt đầu · 2 câu" }).click();
+  const face = page.locator(".practice-face");
+  await expect(face).toBeVisible();
+  async function swipe(dx: number, dy: number) {
+    // The same touch-shaped DOM events work in Chromium and WebKit.
+    await face.evaluate((element, { dx, dy }) => {
+      const start = { identifier: 7, clientX: 190, clientY: 150 };
+      const finish = { identifier: 7, clientX: 190 + dx, clientY: 150 + dy };
+      const down = new Event("touchstart", { bubbles: true, cancelable: true });
+      Object.defineProperty(down, "touches", { value: [start] });
+      element.dispatchEvent(down);
+      const up = new Event("touchend", { bubbles: true, cancelable: true });
+      Object.defineProperty(up, "touches", { value: [] });
+      Object.defineProperty(up, "changedTouches", { value: [finish] });
+      element.dispatchEvent(up);
+    }, { dx, dy });
+  }
+  await swipe(-120, 3);
+  await expect(page.getByText("Câu 1 / 2", { exact: true })).toBeVisible();
+  expect(state.manual).toHaveLength(0);
+  await page.locator(".practice-pair button").first().click();
+  const nav = page.getByRole("group", { name: "Điều hướng câu hỏi" });
+  await expect(nav.getByRole("button", { name: "Câu tiếp theo" })).toBeEnabled();
+  await expect.poll(() => nav.evaluate(element => getComputedStyle(element).position)).toBe("sticky");
+  await expect.poll(() => nav.evaluate(element => {
+    const appNav = document.querySelector(".bottom-nav");
+    const box = element.getBoundingClientRect();
+    return !!appNav && box.bottom <= appNav.getBoundingClientRect().top + 2 && box.top >= 0;
+  })).toBe(true);
+  await fits(page);
+  await swipe(120, 3);
+  await swipe(-10, -120);
+  await expect(page.getByText("Câu 1 / 2", { exact: true })).toBeVisible();
+  await swipe(-120, 3);
+  await expect(page.getByText("Câu 2 / 2", { exact: true })).toBeVisible();
+  expect(state.manual).toHaveLength(1);
+  await page.locator(".practice-pair button").first().click();
+  const finish = page.getByRole("button", { name: "Xem tổng kết" });
+  await expect(finish).toBeEnabled();
+  await swipe(-120, 3);
+  await expect(finish).toBeEnabled();
+  expect(state.commands).not.toContain("finish");
+  await finish.click();
+  await expect(page.getByText("Tổng kết phiên")).toBeVisible();
+  expect(state.commands).toEqual(["start", "manual_answer", "manual_answer", "finish"]);
   expect(state.reviews).toHaveLength(0);
 });

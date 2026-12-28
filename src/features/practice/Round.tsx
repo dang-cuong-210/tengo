@@ -1,5 +1,5 @@
 import { SpeakButton } from "../speech/SpeakButton";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type TouchEvent } from "react";
 import {
   clear,
   initial,
@@ -10,7 +10,8 @@ import {
 } from "./resume";
 import { refreshStatistics } from "../../hooks/useStatistics";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, RotateCw, Timer } from "lucide-react";
+import { CircleCheck, RotateCw, Timer, ChevronRight } from "lucide-react";
+import { swipeDirection, type SlideGesture } from "../library/slideNavigation";
 import { secondsRemaining, formatRemaining, deadlinePassed } from "./examClock";
 import { recordExam } from "./examMetadata";
 import type { Language } from "../../types/domain";
@@ -339,6 +340,39 @@ function Turn({
   const done = snapshot.confirmed;
   const total = run.questions.length;
   const last = index === total - 1;
+  const canAdvance = done && !busy && !expired && !last;
+  const gesture = useRef<(SlideGesture & { eligible: boolean }) | null>(null);
+  const suppressFlipUntil = useRef(0);
+
+  function advance() {
+    if (canAdvance && !deadlinePassed(snapshot.deadlineAt)) next();
+  }
+  // A swipe can only move forward from an already acknowledged answer.
+  // Never use a gesture to submit the final question or change an FSRS grade.
+  const swipe = {
+    onTouchStart: (event: TouchEvent<HTMLElement>) => {
+      suppressFlipUntil.current = 0;
+      const touch = event.touches[0];
+      gesture.current = event.touches.length === 1 ? {
+        id: touch.identifier, x: touch.clientX, y: touch.clientY,
+        time: Date.now(), eligible: canAdvance,
+      } : null;
+    },
+    onTouchMove: (event: TouchEvent<HTMLElement>) => {
+      if (event.touches.length !== 1) gesture.current = null;
+    },
+    onTouchCancel: () => { gesture.current = null; },
+    onTouchEnd: (event: TouchEvent<HTMLElement>) => {
+      const start = gesture.current;
+      gesture.current = null;
+      const touch = Array.from(event.changedTouches).find(value => value.identifier === start?.id);
+      if (!start || !touch || event.touches.length) return;
+      const direction = swipeDirection(start, touch.clientX, touch.clientY, Date.now());
+      if (direction === null) return;
+      suppressFlipUntil.current = Date.now() + 400;
+      if (direction === 1 && start.eligible) advance();
+    },
+  };
   function answer(at: number, value: Pick<Answer, "choice" | "rating">) {
     if (selection || busy || expired || deadlinePassed(snapshot.deadlineAt)) return;
     const entry = {
@@ -374,7 +408,7 @@ function Turn({
       />
       {options ? (
         <>
-          <div className="card practice-face">
+          <div className="card practice-face" {...swipe}>
             <span>Chọn đáp án đúng</span>
             <strong>{front}</strong>
           </div>
@@ -410,7 +444,11 @@ function Turn({
             type="button"
             className="card practice-face"
             disabled={busy}
-            onClick={() => persist({ flipped: !flipped })}
+            onClick={event => {
+              if (event.detail !== 0 && Date.now() < suppressFlipUntil.current) return;
+              persist({ flipped: !flipped });
+            }}
+            {...swipe}
             aria-pressed={flipped}
           >
             <span>{flipped ? "Mặt sau" : "Mặt trước"}</span>
@@ -473,24 +511,28 @@ function Turn({
           </button>
         </div>
       )}
-      {done && !expired && (
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={last ? finish : next}
-        >
-          {last ? run.exam ? "Nộp bài" : "Xem tổng kết" : "Câu tiếp theo"}
-        </button>
-      )}
       {!expired && !(done && last) && (
         <button
-          disabled={busy}
+          disabled={busy || (!!selection && !done)}
           onClick={() => {
             if (window.confirm("Kết thúc sớm và xem các câu đã lưu?")) finish();
           }}
         >
           Kết thúc sớm
         </button>
+      )}
+      {done && !expired && (
+        <div className="practice-next" role="group" aria-label="Điều hướng câu hỏi">
+          {canAdvance && <p className="practice-hint practice-swipe-hint">Vuốt trái trên thẻ hoặc nhấn tiếp.</p>}
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={last ? finish : advance}
+          >
+            {last ? run.exam ? "Nộp bài" : "Xem tổng kết" : "Câu tiếp theo"}
+            {!last && <ChevronRight size={20} aria-hidden="true" />}
+          </button>
+        </div>
       )}
     </section>
   );

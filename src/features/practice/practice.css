@@ -350,3 +350,20 @@
 .history-retry { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; text-align: center; }
 .retry-session { display: grid; gap: 10px; min-width: 0; border-top: 3px solid var(--primary); }
 .retry-session p, .retry-session h2 { margin: 0; }
+
+/* Keep the primary action reachable above the mobile app navigation. */
+.practice-turn .practice-face { touch-action: pan-y pinch-zoom; }
+.practice-next { display: grid; gap: 6px; min-width: 0; }
+.practice-next button { width: 100%; min-height: 48px; justify-content: center; }
+.practice-swipe-hint { display: none; margin: 0; text-align: center; font-size: 12px; }
+.practice-turn .practice-pair button, .practice-turn .practice-ratings button { min-height: 44px; }
+@media (max-width: 1023px) {
+  .practice-next {
+    position: sticky;
+    bottom: calc(67px + env(safe-area-inset-bottom));
+    z-index: 11;
+    background: var(--canvas);
+    padding: 8px 0;
+  }
+  .practice-swipe-hint { display: block; }
+}
