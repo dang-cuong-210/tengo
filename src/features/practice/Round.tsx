@@ -77,7 +77,11 @@ function saveAnswer(run: Run, q: Question, answer: Answer, persist: Update) {
     });
   };
 }
-export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
+export function Round({ run, onDone, onRetry }: {
+  run: Run;
+  onDone: () => void;
+  onRetry?: () => void;
+}) {
   const [snapshot, setSnapshot] = useState(
     () => run.checkpoint ?? initial(run),
   );
@@ -175,6 +179,7 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
     }
     submit();
   }, [expired, start.data, result, canFinish, waiting, language, id, snapshot.index, snapshot.answer, submit]);
+  const canRetry = !!result && mode === "manual" && result.answer_count > result.correct_count && !!onRetry;
   if (result)
     return (
       <section className="card practice-summary">
@@ -206,7 +211,12 @@ export function Round({ run, onDone }: { run: Run; onDone: () => void }) {
           {result.answer_count < questions.length && <p className="practice-hint">Chưa trả lời {questions.length - result.answer_count} câu.</p>}
           <ExamReview run={run} snapshot={snapshot} answerCount={result.answer_count} />
         </>}
-        <button className="primary" onClick={onDone}>
+        {canRetry && (
+          <button className="primary" onClick={onRetry}>
+            Ôn lại câu sai
+          </button>
+        )}
+        <button className={canRetry ? undefined : "primary"} onClick={onDone}>
           Về trang luyện tập
         </button>
       </section>

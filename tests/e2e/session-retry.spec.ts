@@ -51,7 +51,20 @@ test("retry session only reviews active failed items, does not alter FSRS, and r
     expect(language).toBe(jaId);
     commands.push(cmd);
     if (cmd === "manual_answer") submissions.push(payload);
-    return route.fulfill({ json: cmd === "finish" ? { answer_count: 1, correct_count: 1, accuracy: 1, total_response_ms: 1000 } : { id: payload.session_id } });
+    if (cmd === "finish") {
+      const completed = submissions.filter(entry => entry.session_id === payload.session_id);
+      const correct = completed.filter(entry => entry.is_correct === true).length;
+      const row = {
+        ...session(jaId), id: String(payload.session_id), answer_count: completed.length,
+        correct_count: correct, accuracy: completed.length ? correct / completed.length : 0,
+      };
+      sessions.push(row);
+      answers.push(...completed.map(entry => ({
+        ...answer(String(entry.knowledge_item_id), entry.is_correct === true), session_id: row.id,
+      })));
+      return route.fulfill({ json: row });
+    }
+    return route.fulfill({ json: { id: payload.session_id } });
   });
   await page.route(base + "/functions/v1/practice-review", route => {
     reviews++;
@@ -76,6 +89,7 @@ test("retry session only reviews active failed items, does not alter FSRS, and r
   await expect(page.getByText("Chính xác!")).toBeVisible();
   await page.getByRole("button", { name: "Xem tổng kết" }).click();
   await expect(page.getByText(/Lịch FSRS không thay đổi/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ôn lại câu sai", exact: true })).toHaveCount(0);
   expect(submissions).toHaveLength(1);
   expect(submissions[0]).toMatchObject({ knowledge_item_id: second.id, is_correct: true });
   expect(commands).toEqual(["start", "manual_answer", "finish"]);
@@ -88,4 +102,26 @@ test("retry session only reviews active failed items, does not alter FSRS, and r
   await expect(page.getByRole("button", { name: "Bắt đầu · 4 câu" })).toBeEnabled();
   expect(page.url()).not.toContain("retrySession");
   expect(commands).toEqual(["start", "manual_answer", "finish"]);
+
+  // A new exam can retry its own wrong answers directly from the summary.
+  await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Số câu" }).fill("1");
+  await page.getByRole("button", { name: "Bắt đầu kiểm tra · 1 câu" }).click();
+  const prompt = page.locator(".practice-face strong");
+  await expect(prompt).toBeVisible();
+  const title = await prompt.innerText();
+  const item = setup.tables.knowledge_items.find(row => row.title === title);
+  expect(item).toBeDefined();
+  await page.locator(".practice-pair button").filter({ hasNotText: String(item!.meaning) }).first().click();
+  await expect(page.getByText("Đã lưu câu trả lời.")).toBeVisible();
+  await page.getByRole("button", { name: "Nộp bài" }).click();
+  await expect(page.getByText("Điểm toàn đề: 0/1 · 0%")).toBeVisible();
+  expect(submissions[1]).toMatchObject({ knowledge_item_id: item!.id, is_correct: false });
+  await page.getByRole("button", { name: "Ôn lại câu sai", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Ôn lại câu sai" }).getByText("1 mục có thể đưa vào ôn.")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("retrySession")).toBe(submissions[1].session_id);
+  await expect(page.getByRole("button", { name: "Bắt đầu · 1 câu" })).toBeEnabled();
+  await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
+  await expect(page.locator(".practice-face strong")).toHaveText(title);
+  expect(reviews).toBe(0);
 });

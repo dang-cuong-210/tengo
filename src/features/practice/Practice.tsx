@@ -37,12 +37,13 @@ export default function Practice() {
 }
 function PracticePage({ workspace }: { workspace: Workspace }) {
   const languages = workspace.languages.filter((l) => !l.is_archived);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState(
     params.get("language") ?? workspace.settings.active_language_id,
   );
   const language = languages.find((l) => l.id === selected) ?? languages[0];
   const [run, setRun] = useState<Run>();
+  const [retrySource, setRetrySource] = useState<string>();
   return (
     <div className="practice">
       <header>
@@ -52,14 +53,31 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
       {!language ? (
         <Link to="/settings/languages">Thêm ngôn ngữ để luyện tập</Link>
       ) : run ? (
-        <Round run={run} onDone={() => setRun(undefined)} />
+        <Round
+          run={run}
+          onDone={() => setRun(undefined)}
+          onRetry={() => {
+            // Start a fresh setup scoped to the completed server session.
+            setRetrySource(run.id);
+            setParams({
+              language: run.language.id,
+              retrySession: run.id,
+              mode: "manual",
+            }, { replace: true });
+            setRun(undefined);
+            window.scrollTo(0, 0);
+          }}
+        />
       ) : (
         <>
           <label>
             Ngôn ngữ luyện tập
             <select
               value={language.id}
-              onChange={(e) => setSelected(e.target.value)}
+              onChange={(e) => {
+                setRetrySource(undefined);
+                setSelected(e.target.value);
+              }}
             >
               {languages.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -88,7 +106,11 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
               workspace.goals.find((g) => g.language_id === language.id)
                 ?.daily_review_goal
             }
-            begin={setRun}
+            retrySource={retrySource}
+            begin={next => {
+              setRetrySource(undefined);
+              setRun(next);
+            }}
           />
         </>
       )}
@@ -114,10 +136,12 @@ function Setup({
   language,
   goal,
   begin,
+  retrySource,
 }: {
   language: Language;
   goal?: number;
   begin: (run: Run) => void;
+  retrySource?: string;
 }) {
   const [saved, setSaved] = useState(() => read(language));
   const resume = useMutation({
@@ -183,25 +207,28 @@ function Setup({
         </button>
       </section>
     );
-  return <Dashboard language={language} goal={goal} begin={begin} />;
+  return <Dashboard language={language} goal={goal} begin={begin} retrySource={retrySource} />;
 }
 function Dashboard({
   language,
   goal,
   begin,
+  retrySource,
 }: {
   language: Language;
   goal?: number;
   begin: (run: Run) => void;
+  retrySource?: string;
 }) {
   const id = language.id;
   const [params, setParams] = useSearchParams();
-  const [retrySession, setRetrySession] = useState(params.get("language") === id ? params.get("retrySession") ?? "" : "");
-  const [favorite, setFavorite] = useState(params.get("favorite") === "1");
+  // The explicit intent also covers the render before router search params update.
+  const [retrySession, setRetrySession] = useState(retrySource ?? (params.get("language") === id ? params.get("retrySession") ?? "" : ""));
+  const [favorite, setFavorite] = useState(!retrySource && params.get("favorite") === "1");
   const [activity, setActivity] = useState<PracticeMode | "exam">(retrySession || params.get("mode") === "manual" ? "manual" : "fsrs");
   const exam = activity === "exam";
   const mode: PracticeMode = activity === "fsrs" ? "fsrs" : "manual";
-  const [difficultMinimum, setDifficultMinimum] = useState(params.get("difficult") === "2" ? "2" : params.get("difficult") === "1" ? "1" : "0");
+  const [difficultMinimum, setDifficultMinimum] = useState(retrySource ? "0" : params.get("difficult") === "2" ? "2" : params.get("difficult") === "1" ? "1" : "0");
   const [direction, setDirection] = useState<ReviewDirection>("forward");
   const [kind, setKind] = useState("");
   const [topic, setTopic] = useState("");
