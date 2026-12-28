@@ -1,7 +1,7 @@
 import { test, expect } from "vitest";
 import { readSavedGroups, findSavedGroup, saveGroupSelection, removeSavedGroup, savedGroupLimit, groupNameLimit, groupCategoryLimit, groupSearchKey, savedGroupName, updateSavedGroupMetadata } from "./savedGroups";
 import { groupPracticePath } from "./librarySelection";
-import { readGroupProgress, recordGroupProgress, resetGroupProgress } from "./groupProgress";
+import { readGroupProgress, recordGroupProgress, resetGroupProgress, editGroupMembers } from "./groupProgress";
 const userId = "11111111-1111-4111-8111-111111111111";
 const workspaceId = "22222222-2222-4222-8222-222222222222";
 const other = "33333333-3333-4333-8333-333333333333";
@@ -74,4 +74,30 @@ test("group search matches accents and fullwidth Latin without confusing voiced 
   expect(groupSearchKey("TIẾNG NHẬT – ĐỌC")).toBe("tieng nhat – doc");
   expect(groupSearchKey(" Ｎ１ ")).toBe("n1");
   expect(groupSearchKey("ば")).not.toBe(groupSearchKey("は"));
+});
+
+test("membership edits keep identity, metadata and retained progress, and reject stale changes", () => {
+  localStorage.removeItem(key);
+  resetGroupProgress(selection);
+  expect(saveGroupSelection(selection)).toBe("saved");
+  updateSavedGroupMetadata(userId, workspaceId, groupId, { name: "Ôn nhóm", category: "N1" });
+  recordGroupProgress(selection, [itemA, itemB]);
+  const before = findSavedGroup(userId, workspaceId, groupId)!;
+  expect(editGroupMembers(before, [])).toBe(false);
+  expect(editGroupMembers(before, [itemA, itemA])).toBe(false);
+  expect(editGroupMembers(before, [itemA, other])).toBe(true);
+  const after = findSavedGroup(userId, workspaceId, groupId)!;
+  expect(after.selection).toEqual({ ...selection, ids: [itemA, other] });
+  expect(after.name).toBe("Ôn nhóm");
+  expect(after.category).toBe("N1");
+  expect(after.createdAt).toBe(before.createdAt);
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  expect(editGroupMembers(before, [itemB])).toBe(false);
+  expect(recordGroupProgress(selection, [itemB, other]).completed).toEqual([itemA, other]);
+  expect(editGroupMembers(after, [itemA, itemB])).toBe(true);
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  expect(removeSavedGroup(userId, workspaceId, groupId).saved).toBe(true);
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  resetGroupProgress(selection);
+  localStorage.removeItem(key);
 });

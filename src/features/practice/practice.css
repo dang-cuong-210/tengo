@@ -402,3 +402,16 @@
   .saved-group-actions { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .saved-group-filters select { text-overflow: ellipsis; }
 }
+
+.group-members-editor { display: grid; min-width: 0; gap: 12px; }
+.group-members-editor h2, .group-members-editor p { margin: 0; }
+.group-members-editor > label { display: grid; gap: 6px; }
+.group-members-editor input[type="search"] { width: 100%; min-height: 44px; }
+.group-members-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.group-members-tabs button, .group-members-editor > button { min-height: 44px; white-space: normal; }
+.group-members-tabs button[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb,var(--primary) 8%,var(--surface)); }
+.group-member-list { display: grid; gap: 0; }
+.group-member-row { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 12px; min-height: 50px; padding: 10px 2px; border-bottom: 1px solid var(--border); min-width: 0; cursor: pointer; }
+.group-member-row input[type="checkbox"] { width: 20px; height: 20px; }
+.group-member-row div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.group-member-row small { color: var(--muted); }

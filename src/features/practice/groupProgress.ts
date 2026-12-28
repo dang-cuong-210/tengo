@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { libraryIdSchema } from "../../lib/validation/knowledge";
 import { bulkLimit } from "../../services/bulkKnowledge";
-import { groupIdSchema } from "./librarySelection";
+import { groupIdSchema, librarySelectionSchema } from "./librarySelection";
+import { findSavedGroup, replaceSavedGroupSelection, groupProgressStorageKey, type SavedGroup } from "./savedGroups";
 
 const scopeSchema = z.object({
   userId: libraryIdSchema,
@@ -15,7 +16,9 @@ const schema = scopeSchema.extend({
 });
 // Only confirmed item IDs are retained. No answers or vocabulary text are stored.
 const fallback = new Map<string, string[]>();
-const keyFor = (scope: Scope) => "tengo.library-group.v1:" + scope.userId + ":" + scope.workspaceId + ":" + scope.groupId;
+const baseKey = (scope: Scope) => groupProgressStorageKey(scope);
+const revisionKey = groupProgressStorageKey;
+const keyFor = (scope: Scope) => revisionKey(scope, findSavedGroup(scope.userId, scope.workspaceId, scope.groupId)?.progressRevision);
 export function readGroupProgress(scope: Scope): Progress {
   const key = keyFor(scope);
   const unsaved = fallback.get(key) ?? [];
@@ -24,7 +27,7 @@ export function readGroupProgress(scope: Scope): Progress {
     const raw = localStorage.getItem(key);
     if (!raw) return { completed: unsaved, saved: !unsaved.length };
     const stored = schema.parse(JSON.parse(raw));
-    if (keyFor(stored) !== key) throw Error("scope");
+    if (baseKey(stored) !== baseKey(scope)) throw Error("scope");
     const completed = [...new Set([...stored.completed, ...unsaved])];
     if (completed.length > bulkLimit) throw Error("limit");
     return { completed, saved: !unsaved.length };
@@ -35,7 +38,9 @@ export function readGroupProgress(scope: Scope): Progress {
 export function recordGroupProgress(scope: Scope, acknowledged: string[]): Progress {
   const key = keyFor(scope);
   const previous = readGroupProgress(scope);
-  const completed = [...new Set([...previous.completed, ...acknowledged])];
+  const membership = findSavedGroup(scope.userId, scope.workspaceId, scope.groupId)?.selection.ids;
+  const allowed = membership ? new Set(membership) : undefined;
+  const completed = [...new Set([...previous.completed, ...acknowledged])].filter(id => !allowed || allowed.has(id));
   try {
     const data = schema.parse({ ...scope, completed });
     try {
@@ -60,4 +65,37 @@ export function resetGroupProgress(scope: Scope): Progress {
   } catch {
     return { ...readGroupProgress(scope), saved: false };
   }
+}
+
+/** A revisioned checkpoint makes selection + progress changes atomic to readers.
+ * Stage retained progress first, then switch the registry pointer in one write.
+ * If either write fails, the original group and checkpoint stay readable. */
+export function editGroupMembers(expected: SavedGroup, ids: string[]): boolean {
+  const scope = expected.selection;
+  if (!librarySelectionSchema.safeParse({ ...scope, ids }).success) return false;
+  const current = findSavedGroup(scope.userId, scope.workspaceId, scope.groupId);
+  if (!current || current.progressRevision !== expected.progressRevision ||
+      current.selection.ids.length !== expected.selection.ids.length ||
+      current.selection.ids.some((id, i) => id !== expected.selection.ids[i])) return false;
+  const previous = readGroupProgress(scope);
+  if (!previous.saved) return false;
+  const retained = new Set(ids.filter(id => current.selection.ids.includes(id)));
+  const revision = crypto.randomUUID();
+  const stagedKey = revisionKey(scope, revision);
+  try {
+    const data = schema.parse({ userId: scope.userId, workspaceId: scope.workspaceId, groupId: scope.groupId,
+      completed: previous.completed.filter(id => retained.has(id)) });
+    localStorage.setItem(stagedKey, JSON.stringify(data));
+  } catch {
+    return false;
+  }
+  if (!replaceSavedGroupSelection(expected, ids, revision)) {
+    try { localStorage.removeItem(stagedKey); } catch { /* unused revision */ }
+    return false;
+  }
+  // The original snapshot is no longer needed. Cleanup failure is harmless.
+  const oldKey = revisionKey(scope, expected.progressRevision);
+  try { localStorage.removeItem(oldKey); } catch { /* unused revision */ }
+  fallback.delete(oldKey);
+  return true;
 }

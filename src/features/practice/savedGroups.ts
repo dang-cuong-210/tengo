@@ -16,12 +16,17 @@ const savedGroupSchema = z.object({
   createdAt: z.number().int().nonnegative().max(8640000000000000),
   name: metadataSchema.shape.name.optional(),
   category: metadataSchema.shape.category.optional(),
+  progressRevision: z.uuid().optional(),
 });
 const groupsSchema = z.array(savedGroupSchema).max(savedGroupLimit)
   .refine(groups => new Set(groups.map(group => group.selection.groupId)).size === groups.length);
 export type SavedGroup = z.infer<typeof savedGroupSchema>;
 type ReadResult = { groups: SavedGroup[]; saved: boolean };
 export type SaveGroupResult = "saved" | "full" | "unavailable";
+
+export function groupProgressStorageKey(scope: { userId: string; workspaceId: string; groupId: string }, revision?: string) {
+  return "tengo.library-group.v1:" + scope.userId + ":" + scope.workspaceId + ":" + scope.groupId + (revision ? ":" + revision : "");
+}
 
 function keyFor(userId: string, workspaceId: string) {
   return "tengo.saved-groups.v1:" + userId + ":" + workspaceId;
@@ -66,9 +71,19 @@ export function saveGroupSelection(value: LibraryPracticeSelection): SaveGroupRe
 export function removeSavedGroup(userId: string, workspaceId: string, groupId: string): ReadResult {
   const previous = readSavedGroups(userId, workspaceId);
   if (!previous.saved || !groupIdSchema.safeParse(groupId).success) return { ...previous, saved: false };
+  const removed = previous.groups.find(group => group.selection.groupId === groupId);
   const groups = previous.groups.filter(group => group.selection.groupId !== groupId);
   try {
+    // Preserve the last checkpoint even when its registry pointer is removed.
+    if (removed?.progressRevision) {
+      const raw = localStorage.getItem(groupProgressStorageKey(removed.selection, removed.progressRevision));
+      if (raw) localStorage.setItem(groupProgressStorageKey(removed.selection), raw);
+      else localStorage.removeItem(groupProgressStorageKey(removed.selection));
+    }
     localStorage.setItem(keyFor(userId, workspaceId), JSON.stringify(groups));
+    if (removed?.progressRevision) {
+      try { localStorage.removeItem(groupProgressStorageKey(removed.selection, removed.progressRevision)); } catch { /* unused revision */ }
+    }
     return { groups, saved: true };
   } catch {
     return { ...previous, saved: false };
@@ -103,5 +118,26 @@ export function updateSavedGroupMetadata(
     return { groups, saved: true };
   } catch {
     return { ...previous, saved: false };
+  }
+}
+
+/** Commit a membership edit after the caller has staged the retained progress.
+ * Keep metadata and group identity; reject edits based on an old membership. */
+export function replaceSavedGroupSelection(expected: SavedGroup, ids: string[], progressRevision: string): boolean {
+  const { userId, workspaceId, groupId } = expected.selection;
+  const previous = readSavedGroups(userId, workspaceId);
+  const current = previous.groups.find(group => group.selection.groupId === groupId);
+  const parsed = savedSelectionSchema.safeParse({ ...expected.selection, ids });
+  if (!previous.saved || !current || !parsed.success || !z.uuid().safeParse(progressRevision).success ||
+      current.progressRevision !== expected.progressRevision ||
+      current.selection.ids.length !== expected.selection.ids.length ||
+      current.selection.ids.some((id, index) => id !== expected.selection.ids[index])) return false;
+  try {
+    localStorage.setItem(keyFor(userId, workspaceId), JSON.stringify(previous.groups.map(group =>
+      group.selection.groupId === groupId ? { ...group, selection: parsed.data, progressRevision } : group
+    )));
+    return true;
+  } catch {
+    return false;
   }
 }

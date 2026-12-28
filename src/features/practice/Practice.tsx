@@ -26,6 +26,7 @@ import { read, restore, clear } from "./resume";
 import { groupPracticePath, groupIdSchema, readLibrarySelection, type LibraryPracticeSelection } from "./librarySelection";
 import { findSavedGroup } from "./savedGroups";
 import { SavedGroups, SaveCurrentGroup } from "./SavedGroups";
+import { GroupMembersEditor } from "./GroupMembersEditor";
 import { readGroupProgress, recordGroupProgress, resetGroupProgress } from "./groupProgress";
 import "./practice.css";
 
@@ -54,9 +55,10 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
   const selectionRequested = !retrySource && params.has("selection");
   const stateSelection = language ? readLibrarySelection(location.state, language.user_id, language.id) : null;
   const groupParam = params.get("group");
-  const savedSelection = language && groupParam && groupIdSchema.safeParse(groupParam).success
-    ? findSavedGroup(language.user_id, language.id, groupParam)?.selection
+  const savedGroup = language && groupParam && groupIdSchema.safeParse(groupParam).success
+    ? findSavedGroup(language.user_id, language.id, groupParam)
     : undefined;
+  const savedSelection = savedGroup?.selection;
   const rawSelection = selectionRequested
     ? params.get("selection") === "1" && language && params.get("language") === language.id
       ? groupParam
@@ -149,7 +151,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
               <button type="button" onClick={clearLibrarySelection}>Bỏ chọn nhóm</button>
             </section>
           ) : <Setup
-            key={language.id + ":" + (librarySelection?.groupId ?? "default")}
+            key={language.id + ":" + (librarySelection?.groupId ?? "default") + ":" + (savedGroup?.progressRevision ?? "")}
             language={language}
             goal={
               workspace.goals.find((g) => g.language_id === language.id)
@@ -292,6 +294,8 @@ function Dashboard({
   clearLibrarySelection: () => void;
 }) {
   const id = language.id;
+  const navigate = useNavigate();
+  const [editingMembers, setEditingMembers] = useState(false);
   const [params, setParams] = useSearchParams();
   // The explicit intent also covers the render before router search params update.
   const [retrySession, setRetrySession] = useState(librarySelection ? "" : retrySource ?? (params.get("language") === id ? params.get("retrySession") ?? "" : ""));
@@ -301,6 +305,7 @@ function Dashboard({
   const groupScope = librarySelection?.groupId ? {
     userId: language.user_id, workspaceId: id, groupId: librarySelection.groupId,
   } : undefined;
+  const savedGroup = groupScope ? findSavedGroup(groupScope.userId, groupScope.workspaceId, groupScope.groupId) : undefined;
   const [groupProgress, setGroupProgress] = useState(() => groupScope
     ? readGroupProgress(groupScope) : { completed: [] as string[], saved: true });
   const completedIds = new Set(groupProgress.completed.filter(itemId => selectionIds.has(itemId)));
@@ -372,6 +377,11 @@ function Dashboard({
   const prepareSelection = useMutation({
     mutationFn: async (questions: Question[]) => {
       if (groupScope) {
+        const latestGroup = findSavedGroup(groupScope.userId, groupScope.workspaceId, groupScope.groupId);
+        if (savedGroup && (!latestGroup || latestGroup.progressRevision !== savedGroup.progressRevision ||
+          latestGroup.selection.ids.length !== selectionIds.size || latestGroup.selection.ids.some(itemId => !selectionIds.has(itemId)))) {
+          throw new Error("Group membership changed");
+        }
         const latestProgress = readGroupProgress(groupScope);
         if (questions.some(question => latestProgress.completed.includes(question.item.id))) {
           throw new Error("Group progress changed");
@@ -420,6 +430,12 @@ function Dashboard({
     );
   if (!data.data) return <p role="status">Đang tải lịch ôn…</p>;
   const { items, cards, queue, topics, levels } = data.data;
+  if (editingMembers && savedGroup && quiz.data) return <GroupMembersEditor key={savedGroup.selection.groupId}
+    group={savedGroup} language={language} items={quiz.data} onCancel={() => setEditingMembers(false)}
+    onSaved={updated => {
+      setEditingMembers(false);
+      navigate(groupPracticePath(updated.selection), { replace: true, state: { librarySelection: updated.selection } });
+    }} />;
   const counts = {
     vocabulary: 0,
     grammar: 0,
@@ -506,6 +522,7 @@ function Dashboard({
       {librarySelection && <section className="card retry-session" aria-label="Luyện nhóm đã chọn">
         <h2>Luyện nhóm đã chọn</h2>
         {librarySelection.groupId && <SaveCurrentGroup key={librarySelection.groupId} selection={librarySelection} />}
+        {savedGroup && <button type="button" disabled={loading || !quiz.data} onClick={() => setEditingMembers(true)}>Sửa danh sách nhóm</button>}
         <p><strong>{librarySelection.ids.length} mục đã chọn</strong> · {selectedActive} mục còn đang học.</p>
         {selectedActive < librarySelection.ids.length && <p role="status">Bỏ qua {librarySelection.ids.length - selectedActive} mục đã nhớ hoặc không còn khả dụng.</p>}
         <p className="practice-hint">Câu hỏi chỉ lấy từ nhóm này. Đáp án nhiễu có thể lấy từ kiến thức khác cùng ngôn ngữ. Không thay đổi FSRS.</p>
@@ -584,7 +601,11 @@ function Dashboard({
               Nhóm đã thay đổi hoặc chưa tải được. Hãy cập nhật danh sách trước khi bắt đầu.{" "}
               <button type="button" onClick={() => {
                 prepareSelection.reset();
-                if (groupScope) setGroupProgress(readGroupProgress(groupScope));
+                if (groupScope) {
+                  const current = findSavedGroup(groupScope.userId, groupScope.workspaceId, groupScope.groupId);
+                  if (current) navigate(groupPracticePath(current.selection), { replace: true, state: { librarySelection: current.selection } });
+                  setGroupProgress(readGroupProgress(groupScope));
+                }
                 void data.refetch();
                 void quiz.refetch();
               }}>Tải lại nhóm</button>

@@ -284,3 +284,71 @@ test("saved groups can be named, categorized, searched and filtered without losi
   expect(answers).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("editing a saved group retains completed items, adds new items and never deletes library content", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const state = await organizationFixture(page);
+  const [first, second, third] = state.tables.knowledge_items;
+  for (const [title, meaning] of [["花", "hoa"], ["山", "núi"]]) {
+    state.tables.knowledge_items.push({
+      ...first, id: crypto.randomUUID(), title, meaning, normalized_title: title,
+      attributes: { reading: title },
+    });
+  }
+  state.tables.review_cards = [];
+  const answers: Record<string, unknown>[] = [];
+  await page.route("**/rest/v1/rpc/practice_command", route => {
+    const { p_language_id, p_command, p_payload } = route.request().postDataJSON();
+    expect(p_language_id).toBe(jaId);
+    if (p_command === "manual_answer") answers.push(p_payload);
+    const current = answers.filter(answer => answer.session_id === p_payload.session_id);
+    const correct = current.filter(answer => answer.is_correct).length;
+    return route.fulfill({ json: p_command === "finish" ? {
+      answer_count: current.length, correct_count: correct,
+      accuracy: current.length ? correct / current.length : 0, total_response_ms: 100,
+    } : { id: p_payload.session_id } });
+  });
+  await page.goto("/library/category/all");
+  await page.getByRole("button", { name: "Chọn nhiều", exact: true }).click();
+  for (const item of [first, second]) await page.getByRole("checkbox", { name: "Chọn: " + item.title, exact: true }).check();
+  await page.getByRole("button", { name: "Luyện nhóm đã chọn", exact: true }).click();
+  const group = page.getByRole("region", { name: "Luyện nhóm đã chọn" });
+  await expect(group.getByText("2 mục đã chọn")).toBeVisible();
+  await page.getByRole("spinbutton", { name: "Số câu" }).fill("1");
+  await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
+  await page.locator(".practice-pair button").first().click();
+  await page.getByRole("button", { name: "Xem tổng kết" }).click();
+  await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
+  await expect(group.getByText("Đã luyện 1/2 mục")).toBeVisible();
+  const removed = answers[0].knowledge_item_id === first.id ? second : first;
+  const retained = removed.id === first.id ? second : first;
+  const url = page.url();
+  await group.getByRole("button", { name: "Sửa danh sách nhóm" }).click();
+  const editor = page.getByRole("region", { name: "Sửa danh sách nhóm" });
+  await editor.getByRole("checkbox", { name: "Chọn mục: " + removed.title, exact: true }).uncheck();
+  await editor.getByRole("button", { name: "Hủy" }).click();
+  await expect(group.getByText("2 mục đã chọn")).toBeVisible();
+  await group.getByRole("button", { name: "Sửa danh sách nhóm" }).click();
+  await editor.getByRole("checkbox", { name: "Chọn mục: " + removed.title, exact: true }).uncheck();
+  await editor.getByRole("button", { name: "Tất cả mục", exact: true }).click();
+  const search = editor.getByRole("searchbox", { name: "Tìm kiến thức" });
+  await search.fill(String(third.title));
+  await editor.getByRole("checkbox", { name: "Chọn mục: " + third.title, exact: true }).check();
+  await search.fill("");
+  await expect(editor.getByRole("checkbox", { name: "Chọn mục: Private workspace", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await editor.getByRole("button", { name: "Lưu danh sách" }).click();
+  await expect(group.getByText("Đã luyện 1/2 mục")).toBeVisible();
+  await expect(group.getByText("1 câu còn có thể luyện trong nhóm.")).toBeVisible();
+  expect(page.url()).toBe(url);
+  await page.reload();
+  await expect(group.getByText("Đã luyện 1/2 mục")).toBeVisible();
+  await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
+  await expect(page.locator(".practice-face strong")).toHaveText(String(third.title));
+  await page.locator(".practice-pair button").first().click();
+  await page.getByRole("button", { name: "Xem tổng kết" }).click();
+  await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
+  await expect(group.getByText("Đã luyện 2/2 mục")).toBeVisible();
+  expect(answers.map(answer => answer.knowledge_item_id)).toEqual([retained.id, third.id]);
+  expect(state.tables.knowledge_items.find(item => item.id === removed.id)?.deleted_at).toBeNull();
+});
