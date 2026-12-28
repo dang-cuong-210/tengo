@@ -162,3 +162,21 @@ test("quiz ignores selected items without valid question and answer content", ()
     expect(pool.build([empty, missing, items[0]], 3).map(question => question.item.id)).toEqual([items[0].id]);
   }
 });
+
+
+test("group checkpoint persists its ID and rejects it on an FSRS round", async () => {
+  const { initial, read, write, clear } = await import("./resume");
+  const language = {
+    user_id: newCard.user_id, id: newCard.language_id, name: "Japanese",
+    language_code: "ja", native_name: "日本語", icon: null,
+    proficiency_level: null, sort_order: 1, is_archived: false,
+  };
+  const groupId = crypto.randomUUID();
+  const questions = [{ item: { ...items[0], id: crypto.randomUUID() }, options: items.map(item => item.meaning) }];
+  const run = { id: crypto.randomUUID(), mode: "manual" as const, direction: "forward" as const, language, groupId, questions };
+  const snapshot = initial(run);
+  expect(write(language, snapshot)).toBe(true);
+  expect(read(language)?.groupId).toBe(groupId);
+  expect(() => initial({ ...run, mode: "fsrs", questions: [{ item: questions[0].item }] })).toThrow();
+  clear(language, snapshot.id);
+});

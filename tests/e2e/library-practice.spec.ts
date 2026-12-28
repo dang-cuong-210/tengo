@@ -74,8 +74,15 @@ test("selected library items stay scoped, survive reload, and are revalidated be
   expect(answers.map(answer => answer.knowledge_item_id).sort()).toEqual([first.id, second.id].sort());
   expect(commands).toEqual(["start", "manual_answer", "manual_answer", "finish"]);
   expect(fsrs).toBe(0);
-  await page.getByRole("button", { name: "Về trang luyện tập" }).click();
+  await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
   await expect(group).toBeVisible();
+  await expect(group.getByText("Đã luyện 2/3 mục", { exact: true })).toBeVisible();
+  await expect(group.getByText("Hoàn thành các mục đang học trong nhóm.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bắt đầu", exact: true })).toBeDisabled();
+  page.once("dialog", dialog => dialog.accept());
+  await group.getByRole("button", { name: "Luyện lại cả nhóm" }).click();
+  await expect(group.getByText("Đã luyện 0/3 mục", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bắt đầu · 2 câu" })).toBeEnabled();
   await page.getByRole("button", { name: "Bỏ chọn nhóm" }).click();
   await expect(group).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Hôm nay" })).toBeVisible();
@@ -103,4 +110,73 @@ test("missing and cross-workspace library selection never silently starts genera
   await page.getByRole("button", { name: "Bỏ chọn nhóm" }).click();
   await expect(page.getByRole("region", { name: "Hôm nay" })).toBeVisible();
   expect(page.url()).not.toContain("selection=");
+});
+
+
+test("large groups split at 50, persist confirmed progress across reload and do not repeat", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await organizationFixture(page);
+  for (let index = 0; index < 50; index++) {
+    const title = "Group item " + index;
+    state.tables.knowledge_items.push({
+      ...state.first, id: crypto.randomUUID(), title, normalized_title: title,
+      meaning: "Meaning " + index, attributes: { reading: title },
+    });
+  }
+  state.tables.review_cards = [];
+  const accepted: Record<string, unknown>[] = [], attempts: Record<string, unknown>[] = [];
+  await page.route("**/rest/v1/rpc/practice_command", route => {
+    const { p_language_id, p_command, p_payload } = route.request().postDataJSON();
+    expect(p_language_id).toBe(jaId);
+    if (p_command === "manual_answer") {
+      attempts.push(p_payload);
+      if (attempts.length === 1) return route.fulfill({ status: 503, json: { error: "try again" } });
+      accepted.push(p_payload);
+    }
+    const answers = accepted.filter(answer => answer.session_id === p_payload.session_id);
+    const correct = answers.filter(answer => answer.is_correct).length;
+    return route.fulfill({ json: p_command === "finish" ? {
+      answer_count: answers.length, correct_count: correct,
+      accuracy: answers.length ? correct / answers.length : 0, total_response_ms: 100,
+    } : { id: p_payload.session_id } });
+  });
+  await page.goto("/library/category/all");
+  await page.getByRole("button", { name: "Chọn nhiều", exact: true }).click();
+  await page.getByRole("button", { name: "Chọn tất cả kết quả" }).click();
+  await expect(page.getByText("Đã chọn 53 mục")).toBeVisible();
+  await page.getByRole("button", { name: "Luyện nhóm đã chọn", exact: true }).click();
+  const group = page.getByRole("region", { name: "Luyện nhóm đã chọn" });
+  await expect(group.getByText("Đã luyện 0/53 mục")).toBeVisible();
+  const start = page.getByRole("button", { name: "Bắt đầu · 50 câu" });
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(page.getByText("Câu 1 / 50", { exact: true })).toBeVisible();
+  await page.locator(".practice-pair button").first().click();
+  await expect(page.getByRole("button", { name: "Thử lưu lại" })).toBeVisible();
+  expect(accepted).toHaveLength(0);
+  // A failed, pending answer is not counted as completed.
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("tengo.library-group.v1:")).length)).toBe(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Tiếp tục phiên" }).click();
+  await page.getByRole("button", { name: "Thử lưu lại" }).click();
+  await expect(page.getByRole("button", { name: "Câu tiếp theo" })).toBeEnabled();
+  expect(accepted).toHaveLength(1);
+  expect(attempts[1]).toEqual(attempts[0]);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Kết thúc sớm" }).click();
+  await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
+  await expect(group.getByText("Đã luyện 1/53 mục")).toBeVisible();
+  await expect(group.getByText("52 câu còn có thể luyện trong nhóm.")).toBeVisible();
+  await page.reload();
+  await expect(group.getByText("Đã luyện 1/53 mục")).toBeVisible();
+  await expect(start).toBeEnabled();
+  await page.getByRole("spinbutton", { name: "Số câu" }).fill("1");
+  await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
+  await expect(page.locator(".practice-face strong")).toBeVisible();
+  await page.locator(".practice-pair button").first().click();
+  await page.getByRole("button", { name: "Xem tổng kết" }).click();
+  await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
+  await expect(group.getByText("Đã luyện 2/53 mục")).toBeVisible();
+  expect(accepted).toHaveLength(2);
+  expect(accepted[1].knowledge_item_id).not.toBe(accepted[0].knowledge_item_id);
 });

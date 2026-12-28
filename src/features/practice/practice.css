@@ -367,3 +367,7 @@
   }
   .practice-swipe-hint { display: block; }
 }
+
+.group-progress { display: grid; gap: 7px; min-width: 0; }
+.group-progress small { color: var(--muted); }
+.group-progress progress { height: 8px; }

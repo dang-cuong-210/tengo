@@ -24,6 +24,7 @@ import { plan, quizPool, uniqueQuizPrompts, type Question } from "./deck";
 import { Round, type Run } from "./Round";
 import { read, restore, clear } from "./resume";
 import { readLibrarySelection, type LibraryPracticeSelection } from "./librarySelection";
+import { readGroupProgress, recordGroupProgress, resetGroupProgress } from "./groupProgress";
 import "./practice.css";
 
 export default function Practice() {
@@ -48,11 +49,15 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
   const [retrySource, setRetrySource] = useState<string>();
   const retryActive = !!(retrySource || (params.get("language") === language?.id && params.get("retrySession")));
   const selectionRequested = !retrySource && params.has("selection");
-  const librarySelection = selectionRequested
+  const rawSelection = selectionRequested
     ? params.get("selection") === "1" && language && params.get("language") === language.id
       ? readLibrarySelection(location.state, language.user_id, language.id)
       : null
     : undefined;
+  // Old history entries remain usable and get a stable, per-entry group key.
+  const librarySelection = rawSelection
+    ? { ...rawSelection, groupId: rawSelection.groupId ?? `legacy-${location.key}` }
+    : rawSelection;
   function clearLibrarySelection() {
     if (language) setParams({ language: language.id, mode: "manual" }, { replace: true });
   }
@@ -67,6 +72,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
       ) : run ? (
         <Round
           run={run}
+          onDoneLabel={run.groupId && run.groupId === librarySelection?.groupId ? "Tiếp tục nhóm" : undefined}
           onDone={() => setRun(undefined)}
           onRetry={() => {
             // Start a fresh setup scoped to the completed server session.
@@ -185,6 +191,12 @@ function Setup({
     mutationFn: async () => {
       await service.start(language.id, saved!.id, saved!.mode);
       await service.finish(language.id, saved!.id);
+      if (saved!.groupId && saved!.mode === "manual") {
+        const acknowledged = saved!.questions.slice(0, saved!.index + Number(saved!.confirmed));
+        if (acknowledged.length) recordGroupProgress({
+          userId: language.user_id, workspaceId: language.id, groupId: saved!.groupId,
+        }, acknowledged.map(question => question.id));
+      }
       clear(language, saved!.id);
     },
     onSuccess: () => {
@@ -265,6 +277,12 @@ function Dashboard({
   const [favorite, setFavorite] = useState(!retrySource && !librarySelection && params.get("favorite") === "1");
   const [activity, setActivity] = useState<PracticeMode | "exam">(librarySelection || retrySession || params.get("mode") === "manual" ? "manual" : "fsrs");
   const selectionIds = useMemo(() => new Set(librarySelection?.ids ?? []), [librarySelection]);
+  const groupScope = librarySelection?.groupId ? {
+    userId: language.user_id, workspaceId: id, groupId: librarySelection.groupId,
+  } : undefined;
+  const [groupProgress, setGroupProgress] = useState(() => groupScope
+    ? readGroupProgress(groupScope) : { completed: [] as string[], saved: true });
+  const completedIds = new Set(groupProgress.completed.filter(itemId => selectionIds.has(itemId)));
   const exam = activity === "exam";
   const mode: PracticeMode = activity === "fsrs" && !librarySelection ? "fsrs" : "manual";
   const [difficultMinimum, setDifficultMinimum] = useState(retrySource || librarySelection ? "0" : params.get("difficult") === "2" ? "2" : params.get("difficult") === "1" ? "1" : "0");
@@ -332,6 +350,12 @@ function Dashboard({
   });
   const prepareSelection = useMutation({
     mutationFn: async (questions: Question[]) => {
+      if (groupScope) {
+        const latestProgress = readGroupProgress(groupScope);
+        if (questions.some(question => latestProgress.completed.includes(question.item.id))) {
+          throw new Error("Group progress changed");
+        }
+      }
       const rows = await knowledgeService.getMany(id, questions.map(question => question.item.id));
       const latest = new Map(rows.map(item => [item.id, item]));
       return questions.map(question => {
@@ -387,7 +411,7 @@ function Dashboard({
   const selectedActive = librarySelection ? items.filter(item => selectionIds.has(item.id)).length : 0;
   const matches = items.filter(
     (item) =>
-      (!librarySelection || selectionIds.has(item.id)) &&
+      (!librarySelection || (selectionIds.has(item.id) && !completedIds.has(item.id))) &&
       (!kind || kind === item.kind) &&
       (!favorite || !!item.favorite_at) &&
       (!retrySession || retry.data?.ids.has(item.id)) &&
@@ -463,7 +487,21 @@ function Dashboard({
         <p><strong>{librarySelection.ids.length} mục đã chọn</strong> · {selectedActive} mục còn đang học.</p>
         {selectedActive < librarySelection.ids.length && <p role="status">Bỏ qua {librarySelection.ids.length - selectedActive} mục đã nhớ hoặc không còn khả dụng.</p>}
         <p className="practice-hint">Câu hỏi chỉ lấy từ nhóm này. Đáp án nhiễu có thể lấy từ kiến thức khác cùng ngôn ngữ. Không thay đổi FSRS.</p>
-        {librarySelection.ids.length > 50 && <p className="practice-hint">Tối đa 50 câu ngẫu nhiên mỗi phiên.</p>}
+        <div className="group-progress">
+          <strong>Đã luyện {completedIds.size}/{librarySelection.ids.length} mục</strong>
+          <progress aria-label="Tiến độ nhóm đã chọn" value={completedIds.size} max={librarySelection.ids.length} />
+          {!loading && <small>{available} câu còn có thể luyện trong nhóm.</small>}
+        </div>
+        {librarySelection.ids.length > 50 && <p className="practice-hint">Tối đa 50 câu mỗi phiên. Phiên tiếp theo không lặp lại mục đã trả lời và lưu thành công.</p>}
+        {completedIds.size > 0 && !items.some(item => selectionIds.has(item.id) && !completedIds.has(item.id)) && <p role="status">Hoàn thành các mục đang học trong nhóm.</p>}
+        {!groupProgress.saved && <p role="alert">Không lưu hoặc đọc được tiến độ nhóm trên thiết bị. Tiến độ có thể bị mất khi tải lại.</p>}
+        {groupScope && completedIds.size > 0 && <button type="button" onClick={() => {
+          if (window.confirm("Luyện lại toàn bộ nhóm? Lịch sử học và FSRS không thay đổi.")) {
+            setGroupProgress(resetGroupProgress(groupScope));
+            prepareSelection.reset();
+            setSize(String(Math.min(librarySelection.ids.length, 50)));
+          }
+        }}>Luyện lại cả nhóm</button>}
         <button type="button" onClick={() => { setSize("10"); setActivity("manual"); clearLibrarySelection(); }}>Bỏ chọn nhóm</button>
       </section>}
       {retrySession && <section className="card retry-session" aria-label="Ôn lại câu sai">
@@ -496,6 +534,7 @@ function Dashboard({
                 id: crypto.randomUUID(),
                 language,
                 mode,
+                groupId: librarySelection?.groupId,
                 exam,
                 examMinutes: exam && examMinutes !== "0" ? Number(examMinutes) : undefined,
                 direction,
@@ -523,6 +562,7 @@ function Dashboard({
               Nhóm đã thay đổi hoặc chưa tải được. Hãy cập nhật danh sách trước khi bắt đầu.{" "}
               <button type="button" onClick={() => {
                 prepareSelection.reset();
+                if (groupScope) setGroupProgress(readGroupProgress(groupScope));
                 void data.refetch();
                 void quiz.refetch();
               }}>Tải lại nhóm</button>
@@ -651,7 +691,7 @@ function Dashboard({
               : loading
               ? "Đang cập nhật…"
               : !matches.length
-                ? librarySelection ? "Không còn mục đang học trong nhóm." : "Không có kiến thức khớp bộ lọc."
+                ? librarySelection ? "Không còn mục chưa luyện phù hợp trong nhóm." : "Không có kiến thức khớp bộ lọc."
                 : !available
                   ? flash
                     ? "Chưa có thẻ phù hợp trong lịch hôm nay. Bạn có thể luyện trắc nghiệm."

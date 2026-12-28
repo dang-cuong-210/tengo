@@ -14,6 +14,7 @@ import { CircleCheck, RotateCw, Timer, ChevronRight } from "lucide-react";
 import { swipeDirection, type SlideGesture } from "../library/slideNavigation";
 import { secondsRemaining, formatRemaining, deadlinePassed } from "./examClock";
 import { recordExam } from "./examMetadata";
+import { recordGroupProgress } from "./groupProgress";
 import type { Language } from "../../types/domain";
 import type { PracticeMode, ReviewDirection } from "../../types/practice";
 import { practiceService as service } from "../../services/practice";
@@ -24,6 +25,7 @@ export interface Run {
   id: string;
   language: Language;
   mode: PracticeMode;
+  groupId?: string;
   exam?: boolean;
   examMinutes?: number;
   direction: ReviewDirection;
@@ -78,10 +80,11 @@ function saveAnswer(run: Run, q: Question, answer: Answer, persist: Update) {
     });
   };
 }
-export function Round({ run, onDone, onRetry }: {
+export function Round({ run, onDone, onRetry, onDoneLabel = "Về trang luyện tập" }: {
   run: Run;
   onDone: () => void;
   onRetry?: () => void;
+  onDoneLabel?: string;
 }) {
   const [snapshot, setSnapshot] = useState(
     () => run.checkpoint ?? initial(run),
@@ -109,12 +112,20 @@ export function Round({ run, onDone, onRetry }: {
     };
   }, [deadline]);
   const [limited, setLimited] = useState(false);
+  const [groupSaved, setGroupSaved] = useState(true);
   const [offline, setOffline] = useState(() => !navigator.onLine);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     if (!run.checkpoint) setLimited(!write(run.language, current.current));
+    // A restored checkpoint proves which previous questions were acknowledged.
+    if (run.groupId && run.mode === "manual" && run.checkpoint) {
+      const acknowledged = run.checkpoint.questions.slice(0, run.checkpoint.index + Number(run.checkpoint.confirmed));
+      if (acknowledged.length) setGroupSaved(recordGroupProgress({
+        userId: run.language.user_id, workspaceId: run.language.id, groupId: run.groupId,
+      }, acknowledged.map(question => question.id)).saved);
+    }
     return () => {
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
@@ -137,6 +148,11 @@ export function Round({ run, onDone, onRetry }: {
     current.current = next;
     setSnapshot(next);
     setLimited(!write(run.language, next));
+    if (run.groupId && run.mode === "manual" && patch.confirmed === true) {
+      setGroupSaved(recordGroupProgress({
+        userId: run.language.user_id, workspaceId: run.language.id, groupId: run.groupId,
+      }, [next.questions[next.index].id]).saved);
+    }
   }
   const cache = useQueryClient();
   const { language, id, mode, questions } = run;
@@ -212,13 +228,14 @@ export function Round({ run, onDone, onRetry }: {
           {result.answer_count < questions.length && <p className="practice-hint">Chưa trả lời {questions.length - result.answer_count} câu.</p>}
           <ExamReview run={run} snapshot={snapshot} answerCount={result.answer_count} />
         </>}
+        {!groupSaved && <p role="alert"> Tiến độ nhóm chưa lưu được trên thiết bị. Các đáp án đã xác nhận vẫn được lưu trên máy chủ.</p>}
         {canRetry && (
-          <button className="primary" onClick={onRetry}>
+          <button className={run.groupId ? undefined : "primary"} onClick={onRetry}>
             Ôn lại câu sai
           </button>
         )}
-        <button className={canRetry ? undefined : "primary"} onClick={onDone}>
-          Về trang luyện tập
+        <button className={canRetry && !run.groupId ? undefined : "primary"} onClick={onDone}>
+          {onDoneLabel}
         </button>
       </section>
     );
@@ -241,6 +258,7 @@ export function Round({ run, onDone, onRetry }: {
       {offline && (
         <p role="status">Mất kết nối. Hãy thử lưu lại khi có mạng.</p>
       )}
+      {!groupSaved && <p role="alert">Không lưu được tiến độ nhóm trên thiết bị. Giữ trang này mở để tiếp tục nhóm.</p>}
       {limited && (
         <p role="alert">
           Không lưu được phiên trên thiết bị. Hãy giữ trang này mở cho đến khi

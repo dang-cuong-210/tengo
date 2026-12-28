@@ -198,7 +198,7 @@ export function BulkKnowledgeList({
               className="primary"
               disabled={busy || !selected.length}
               onClick={() => navigate(`/practice?language=${encodeURIComponent(workspaceId)}&selection=1&mode=manual`, {
-                state: { librarySelection: { userId, workspaceId, ids: [...selected] } },
+                state: { librarySelection: { userId, workspaceId, groupId: crypto.randomUUID(), ids: [...selected] } },
               })}
             >
               <ListChecks size={17} aria-hidden="true" /> Luyện nhóm đã chọn

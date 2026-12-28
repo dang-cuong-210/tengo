@@ -3,6 +3,7 @@ import { ratingSchema } from "../../lib/validation/practice";
 import type { Language } from "../../types/domain";
 import { knowledgeService } from "../../services/knowledge";
 import type { Run } from "./Round";
+import { groupIdSchema } from "./librarySelection";
 
 const cardSchema = z.object({
   id: z.uuid(),
@@ -25,6 +26,7 @@ const schema = z
     workspace: z.uuid(),
     id: z.uuid(),
     mode: z.enum(["fsrs", "manual"]),
+    groupId: groupIdSchema.optional(),
     exam: z.boolean().optional(),
     deadlineAt: z.number().int().positive().optional(),
     examResponses: z.array(z.object({ index: z.number().int().nonnegative(), choice: z.string() })).max(50).optional(),
@@ -50,6 +52,7 @@ const schema = z
     (s) =>
       s.index < s.questions.length &&
       (!s.confirmed || s.answer) &&
+      (!s.groupId || s.mode === "manual") &&
       s.questions.every((q) => !!q.options === (s.mode === "manual")) &&
       (!s.exam
         ? !s.examResponses?.length && s.deadlineAt === undefined
@@ -70,6 +73,7 @@ export function initial(run: Run): Snapshot {
     id: run.id,
     direction: run.direction,
     mode: run.mode,
+    groupId: run.groupId,
     ...(run.exam ? { exam: true, examResponses: [],
       ...(run.examMinutes ? { deadlineAt: Date.now() + run.examMinutes * 60_000 } : {}),
     } : {}),
@@ -136,6 +140,7 @@ export async function restore(l: Language, s: Snapshot): Promise<Run> {
     id: s.id,
     language: l,
     mode: s.mode,
+    groupId: s.groupId,
     exam: s.exam,
     direction: s.direction,
     questions,
