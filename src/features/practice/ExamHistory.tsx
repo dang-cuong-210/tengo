@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Language } from "../../types/domain";
-import { historyLimit, loadExamAnswers, loadExamHistory, percent, wholeExamTotal, type HistorySession } from "../../services/examHistory";
+import { historyLimit, loadExamAnswers, loadExamHistory, percent, wholeExamTotal, reviewableWrongIds, type HistorySession } from "../../services/examHistory";
 import { categories, formatDate } from "../library/catalog";
 import { examMetadata } from "./examMetadata";
 import "./practice.css";
@@ -124,8 +124,12 @@ function HistoryDetail({ row, userId, languageId }: { row: HistorySession; userI
   if (answers.length !== row.answer_count || answers.filter(answer => answer.is_correct).length !== row.correct_count)
     return <p role="alert">Chi tiết không khớp tổng kết. Hãy tải lại lịch sử.</p>;
   const visible = wrongOnly ? answers.filter(answer => !answer.is_correct) : answers;
+  const wrong = new Set(answers.filter(answer => !answer.is_correct).map(answer => answer.knowledge_item_id)).size;
+  const reviewable = reviewableWrongIds(answers).size;
   return <div className="history-detail">
     <p className="practice-hint">Kết quả từng câu đã trả lời · {Math.round(row.total_response_ms / 1000)} giây</p>
+    {reviewable > 0 && <Link className="button primary history-retry" to={`/practice?language=${encodeURIComponent(languageId)}&retrySession=${encodeURIComponent(row.id)}&mode=manual`}><RotateCcw size={18} aria-hidden="true" /> Ôn lại {reviewable} mục sai</Link>}
+    {wrong > reviewable && <small className="practice-hint">{wrong - reviewable} mục sai đã nhớ hoặc không còn trong thư viện, không đưa vào ôn.</small>}
     <label className="history-filter"><input type="checkbox" checked={wrongOnly} onChange={event => setWrongOnly(event.target.checked)} /> Chỉ câu sai</label>
     <div className="history-answers">
       {visible.map(answer => <div className="history-answer" key={answer.id}>

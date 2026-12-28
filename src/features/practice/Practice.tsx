@@ -9,6 +9,7 @@ import type { ReviewDirection, PracticeMode } from "../../types/practice";
 import { allPages } from "../../services/library";
 import { practiceService as service } from "../../services/practice";
 import { loadDifficult } from "../../services/difficult";
+import { loadSessionRetry } from "../../services/examHistory";
 import { knowledgeService } from "../../services/knowledge";
 import { tagService } from "../../services/tags";
 import { collectionService } from "../../services/collections";
@@ -194,9 +195,10 @@ function Dashboard({
   begin: (run: Run) => void;
 }) {
   const id = language.id;
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const [retrySession, setRetrySession] = useState(params.get("language") === id ? params.get("retrySession") ?? "" : "");
   const [favorite, setFavorite] = useState(params.get("favorite") === "1");
-  const [activity, setActivity] = useState<PracticeMode | "exam">(params.get("mode") === "manual" ? "manual" : "fsrs");
+  const [activity, setActivity] = useState<PracticeMode | "exam">(retrySession || params.get("mode") === "manual" ? "manual" : "fsrs");
   const exam = activity === "exam";
   const mode: PracticeMode = activity === "fsrs" ? "fsrs" : "manual";
   const [difficultMinimum, setDifficultMinimum] = useState(params.get("difficult") === "2" ? "2" : params.get("difficult") === "1" ? "1" : "0");
@@ -204,7 +206,7 @@ function Dashboard({
   const [kind, setKind] = useState("");
   const [topic, setTopic] = useState("");
   const [level, setLevel] = useState("");
-  const [size, setSize] = useState("10");
+  const [size, setSize] = useState(retrySession ? "50" : "10");
   const [examMinutes, setExamMinutes] = useState("0");
   const key = ["practice", language.user_id, id];
   const data = useQuery({
@@ -228,6 +230,12 @@ function Dashboard({
     retry: 1,
   });
   const difficultIds = useMemo(() => new Set((difficult.data ?? []).filter(entry => entry.misses >= Number(difficultMinimum)).map(entry => entry.id)), [difficult.data, difficultMinimum]);
+  const retry = useQuery({
+    queryKey: [...key, "retry-session", retrySession],
+    enabled: !!retrySession,
+    queryFn: () => loadSessionRetry(id, language.user_id, retrySession),
+    retry: 1,
+  });
   const quiz = useQuery({
     queryKey: [...key, "quiz"],
     enabled: mode === "manual",
@@ -299,12 +307,13 @@ function Dashboard({
     (item) =>
       (!kind || kind === item.kind) &&
       (!favorite || !!item.favorite_at) &&
+      (!retrySession || retry.data?.ids.has(item.id)) &&
       (difficultMinimum === "0" || difficultIds.has(item.id)) &&
       (!filtering || filtered.data?.has(item.id)),
   );
   const dashboard = plan(items, cards, queue, direction);
   const deck =
-    !kind && !filtering && !favorite && difficultMinimum === "0" ? dashboard : plan(matches, cards, queue, direction);
+    !kind && !filtering && !favorite && !retrySession && difficultMinimum === "0" ? dashboard : plan(matches, cards, queue, direction);
   const flash = mode === "fsrs";
   const ids = new Set(matches.map((i) => i.id));
   const candidates = flash
@@ -319,6 +328,7 @@ function Dashboard({
     prepare.isPending ||
     (!flash && quiz.isFetching) ||
     (filtering && filtered.isFetching) ||
+    (!!retrySession && (retry.isPending || retry.isFetching || retry.isError)) ||
     (difficultMinimum !== "0" && (difficult.isPending || difficult.isFetching || difficult.isError)) ||
     data.isFetching ||
     sync.isPending;
@@ -362,6 +372,12 @@ function Dashboard({
           )}
         </div>
       )}
+      {retrySession && <section className="card retry-session" aria-label="Ôn lại câu sai">
+        <h2>Ôn lại câu sai</h2>
+        <p className="practice-hint">Chỉ luyện các mục sai của phiên đã chọn. Không gồm mục đã nhớ hoặc đã xóa; lịch FSRS không thay đổi.</p>
+        {retry.isPending || retry.isFetching ? <p role="status">Đang tải câu sai…</p> : retry.isError ? <><p role="alert">Không thể tải câu sai từ phiên này.</p><button type="button" onClick={() => void retry.refetch()}>Thử tải lại</button></> : <p>{retry.data?.ids.size ?? 0} mục có thể đưa vào ôn{retry.data && retry.data.wrong > retry.data.ids.size ? `; bỏ qua ${retry.data.wrong - retry.data.ids.size} mục không còn phù hợp` : ""}.</p>}
+        <button type="button" onClick={() => { setRetrySession(""); setSize("10"); const next = new URLSearchParams(params); next.delete("retrySession"); setParams(next, { replace: true }); }}>Bỏ lọc phiên cũ</button>
+      </section>}
       {!items.length ? (
         <div className="card">
           <h2>Chưa có kiến thức để luyện tập</h2>
@@ -409,6 +425,7 @@ function Dashboard({
             <button
               type="button"
               aria-pressed={flash}
+              disabled={!!retrySession}
               onClick={() => setActivity("fsrs")}
             >
               <Layers size={20} />
@@ -422,7 +439,7 @@ function Dashboard({
               <ListChecks size={20} />
               Trắc nghiệm
             </button>
-            <button type="button" aria-pressed={exam} onClick={() => setActivity("exam")}>
+            <button type="button" aria-pressed={exam} disabled={!!retrySession} onClick={() => setActivity("exam")}>
               <ClipboardCheck size={20} />
               Kiểm tra
             </button>
@@ -516,7 +533,9 @@ function Dashboard({
           </div>
           {exam && examMinutes !== "0" && <p className="practice-hint">Đồng hồ bắt đầu khi mở đề; thời gian vẫn chạy khi đóng app hoặc tải lại.</p>}
           <p role="status">
-            {difficultMinimum !== "0" && difficult.isError
+            {retrySession && retry.isError
+              ? "Không thể ôn lại câu sai cho đến khi tải thành công."
+              : difficultMinimum !== "0" && difficult.isError
               ? "Không thể luyện sổ từ khó cho đến khi tải thành công."
               : loading
               ? "Đang cập nhật…"

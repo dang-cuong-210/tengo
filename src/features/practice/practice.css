@@ -346,3 +346,7 @@
 .history-answer { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); }
 .history-answer .history-correct { color: var(--success); font-weight: 600; }
 .history-answer .history-wrong { color: var(--error); font-weight: 600; }
+
+.history-retry { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; text-align: center; }
+.retry-session { display: grid; gap: 10px; min-width: 0; border-top: 3px solid var(--primary); }
+.retry-session p, .retry-session h2 { margin: 0; }
