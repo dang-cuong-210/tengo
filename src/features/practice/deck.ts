@@ -89,14 +89,16 @@ export function quizPool(pool: KnowledgeItem[], direction: ReviewDirection) {
     const [front, back] = faces(item, direction);
     const key = normalize(front),
       answer = normalize(back);
-    if (!answer) continue;
+    if (!key || !answer) continue;
     answers.set(answer, back);
     if (!valid.has(key)) valid.set(key, new Set());
     valid.get(key)!.add(answer);
   }
   function available(item: KnowledgeItem) {
-    const [front] = faces(item, direction);
-    return answers.size - (valid.get(normalize(front))?.size ?? 0) >= 3;
+    const [front, back] = faces(item, direction);
+    const key = normalize(front), answer = normalize(back);
+    const correct = valid.get(key);
+    return !!key && !!answer && !!correct && correct.has(answer) && answers.size - correct.size >= 3;
   }
   function build(items: KnowledgeItem[], count: number): Question[] {
     return shuffle(items.filter(available))

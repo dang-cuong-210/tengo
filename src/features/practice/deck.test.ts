@@ -150,3 +150,15 @@ test("exam checkpoint preserves validated choices and remains backward-compatibl
   expect(read(language)?.exam).toBeUndefined();
   clear(language, legacy.id);
 });
+
+
+test("quiz ignores selected items without valid question and answer content", () => {
+  const empty = word("Blank", "   ");
+  const missing = word("Not in the pool", "meaning");
+  for (const direction of ["forward", "reverse"] as const) {
+    const pool = quizPool([...items, empty], direction);
+    expect(pool.available(empty)).toBe(false);
+    expect(pool.available(missing)).toBe(false);
+    expect(pool.build([empty, missing, items[0]], 3).map(question => question.item.id)).toEqual([items[0].id]);
+  }
+});

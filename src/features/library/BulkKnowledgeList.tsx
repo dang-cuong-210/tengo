@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ListChecks, Pencil } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { knowledgeService } from "../../services/knowledge";
 import { contentBatchLimit } from "../../services/bulkContent";
 import { BulkContentEditor } from "./BulkContentEditor";
@@ -26,6 +27,7 @@ export function BulkKnowledgeList({
 }) {
   const { userId, workspaceId, language, timezone } = useLibraryContext();
   const cache = useQueryClient();
+  const navigate = useNavigate();
   const metadata = useLibraryMetadata();
   const [active, setActive] = useState(false);
   const [contentItems, setContentItems] = useState<KnowledgeItem[] | null>(null);
@@ -191,6 +193,16 @@ export function BulkKnowledgeList({
           )}
           {selectionError && <p role="alert">{selectionError}</p>}
           <div className="metadata-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || !selected.length}
+              onClick={() => navigate(`/practice?language=${encodeURIComponent(workspaceId)}&selection=1&mode=manual`, {
+                state: { librarySelection: { userId, workspaceId, ids: [...selected] } },
+              })}
+            >
+              <ListChecks size={17} aria-hidden="true" /> Luyện nhóm đã chọn
+            </button>
             <button type="button" disabled={busy || !selected.length || selected.length > contentBatchLimit}
               onClick={() => {
                 setSelectionError("");

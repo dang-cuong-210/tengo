@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { refreshStatistics } from "../../hooks/useStatistics";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Layers, ListChecks, ArrowRight, Target, ClipboardCheck } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Language, Workspace } from "../../types/domain";
@@ -20,9 +20,10 @@ import {
   filteredIds,
   quizItems,
 } from "../../services/practiceIndex";
-import { plan, quizPool, uniqueQuizPrompts } from "./deck";
+import { plan, quizPool, uniqueQuizPrompts, type Question } from "./deck";
 import { Round, type Run } from "./Round";
 import { read, restore, clear } from "./resume";
+import { readLibrarySelection, type LibraryPracticeSelection } from "./librarySelection";
 import "./practice.css";
 
 export default function Practice() {
@@ -38,6 +39,7 @@ export default function Practice() {
 function PracticePage({ workspace }: { workspace: Workspace }) {
   const languages = workspace.languages.filter((l) => !l.is_archived);
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const [selected, setSelected] = useState(
     params.get("language") ?? workspace.settings.active_language_id,
   );
@@ -45,6 +47,15 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
   const [run, setRun] = useState<Run>();
   const [retrySource, setRetrySource] = useState<string>();
   const retryActive = !!(retrySource || (params.get("language") === language?.id && params.get("retrySession")));
+  const selectionRequested = !retrySource && params.has("selection");
+  const librarySelection = selectionRequested
+    ? params.get("selection") === "1" && language && params.get("language") === language.id
+      ? readLibrarySelection(location.state, language.user_id, language.id)
+      : null
+    : undefined;
+  function clearLibrarySelection() {
+    if (language) setParams({ language: language.id, mode: "manual" }, { replace: true });
+  }
   return (
     <div className="practice">
       <header>
@@ -75,6 +86,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
             Ngôn ngữ luyện tập
             <select
               value={language.id}
+              disabled={selectionRequested}
               onChange={(e) => {
                 setRetrySource(undefined);
                 setSelected(e.target.value);
@@ -88,7 +100,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
               ))}
             </select>
           </label>
-          {!retryActive && <>
+          {!retryActive && !selectionRequested && <>
           <Link className="card speaking-entry" to={`/practice/difficult?language=${encodeURIComponent(language.id)}`}>
             <div><strong>Sổ từ khó</strong><p>Ôn lại những mục đã trả lời sai trong 30 ngày gần nhất.</p></div>
             <ArrowRight size={20} aria-hidden="true" />
@@ -102,7 +114,14 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
             <ArrowRight size={20} aria-hidden="true" />
           </Link>
           </>}
-          <Setup
+          {librarySelection === null ? (
+            <section className="card retry-session" aria-label="Luyện nhóm đã chọn">
+              <h2>Không tìm thấy nhóm đã chọn</h2>
+              <p role="alert">Lựa chọn không còn khả dụng hoặc không thuộc ngôn ngữ hiện tại. Hãy chọn lại trong Thư viện.</p>
+              <Link to="/library" className="button primary">Về Thư viện</Link>
+              <button type="button" onClick={clearLibrarySelection}>Bỏ chọn nhóm</button>
+            </section>
+          ) : <Setup
             key={language.id}
             language={language}
             goal={
@@ -111,11 +130,13 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
             }
             retrySource={retrySource}
             clearRetrySource={() => setRetrySource(undefined)}
+            librarySelection={librarySelection}
+            clearLibrarySelection={clearLibrarySelection}
             begin={next => {
               setRetrySource(undefined);
               setRun(next);
             }}
-          />
+          />}
         </>
       )}
     </div>
@@ -142,12 +163,16 @@ function Setup({
   begin,
   retrySource,
   clearRetrySource,
+  librarySelection,
+  clearLibrarySelection,
 }: {
   language: Language;
   goal?: number;
   begin: (run: Run) => void;
   retrySource?: string;
   clearRetrySource: () => void;
+  librarySelection?: LibraryPracticeSelection;
+  clearLibrarySelection: () => void;
 }) {
   const [saved, setSaved] = useState(() => read(language));
   const resume = useMutation({
@@ -174,6 +199,7 @@ function Setup({
     return (
       <section className="card practice-resume">
         <h2>Phiên đang dở · {language.name}</h2>
+        {librarySelection && <p>Nhóm {librarySelection.ids.length} mục đã chọn sẽ chờ đến khi kết thúc phiên hiện tại.</p>}
         <p>
           {saved.exam ? "Kiểm tra" : saved.mode === "fsrs" ? "Flashcard" : "Trắc nghiệm"} · Câu{" "}
           {saved.index + 1} / {saved.questions.length}
@@ -213,7 +239,7 @@ function Setup({
         </button>
       </section>
     );
-  return <Dashboard language={language} goal={goal} begin={begin} retrySource={retrySource} clearRetrySource={clearRetrySource} />;
+  return <Dashboard language={language} goal={goal} begin={begin} retrySource={retrySource} clearRetrySource={clearRetrySource} librarySelection={librarySelection} clearLibrarySelection={clearLibrarySelection} />;
 }
 function Dashboard({
   language,
@@ -221,27 +247,32 @@ function Dashboard({
   begin,
   retrySource,
   clearRetrySource,
+  librarySelection,
+  clearLibrarySelection,
 }: {
   language: Language;
   goal?: number;
   begin: (run: Run) => void;
   retrySource?: string;
   clearRetrySource: () => void;
+  librarySelection?: LibraryPracticeSelection;
+  clearLibrarySelection: () => void;
 }) {
   const id = language.id;
   const [params, setParams] = useSearchParams();
   // The explicit intent also covers the render before router search params update.
-  const [retrySession, setRetrySession] = useState(retrySource ?? (params.get("language") === id ? params.get("retrySession") ?? "" : ""));
-  const [favorite, setFavorite] = useState(!retrySource && params.get("favorite") === "1");
-  const [activity, setActivity] = useState<PracticeMode | "exam">(retrySession || params.get("mode") === "manual" ? "manual" : "fsrs");
+  const [retrySession, setRetrySession] = useState(librarySelection ? "" : retrySource ?? (params.get("language") === id ? params.get("retrySession") ?? "" : ""));
+  const [favorite, setFavorite] = useState(!retrySource && !librarySelection && params.get("favorite") === "1");
+  const [activity, setActivity] = useState<PracticeMode | "exam">(librarySelection || retrySession || params.get("mode") === "manual" ? "manual" : "fsrs");
+  const selectionIds = useMemo(() => new Set(librarySelection?.ids ?? []), [librarySelection]);
   const exam = activity === "exam";
-  const mode: PracticeMode = activity === "fsrs" ? "fsrs" : "manual";
-  const [difficultMinimum, setDifficultMinimum] = useState(retrySource ? "0" : params.get("difficult") === "2" ? "2" : params.get("difficult") === "1" ? "1" : "0");
+  const mode: PracticeMode = activity === "fsrs" && !librarySelection ? "fsrs" : "manual";
+  const [difficultMinimum, setDifficultMinimum] = useState(retrySource || librarySelection ? "0" : params.get("difficult") === "2" ? "2" : params.get("difficult") === "1" ? "1" : "0");
   const [direction, setDirection] = useState<ReviewDirection>("forward");
   const [kind, setKind] = useState("");
   const [topic, setTopic] = useState("");
   const [level, setLevel] = useState("");
-  const [size, setSize] = useState(retrySession ? "50" : "10");
+  const [size, setSize] = useState(librarySelection ? String(Math.min(librarySelection.ids.length, 50)) : retrySession ? "50" : "10");
   const [examMinutes, setExamMinutes] = useState("0");
   const key = ["practice", language.user_id, id];
   const data = useQuery({
@@ -299,6 +330,21 @@ function Dashboard({
       });
     },
   });
+  const prepareSelection = useMutation({
+    mutationFn: async (questions: Question[]) => {
+      const rows = await knowledgeService.getMany(id, questions.map(question => question.item.id));
+      const latest = new Map(rows.map(item => [item.id, item]));
+      return questions.map(question => {
+        const item = latest.get(question.item.id);
+        if (!item || item.memorized_at !== null || item.deleted_at !== null ||
+          item.user_id !== language.user_id || item.language_id !== id ||
+          item.updated_at !== question.item.updated_at || !selectionIds.has(item.id)) {
+          throw new Error("Selection changed");
+        }
+        return { ...question, item };
+      });
+    },
+  });
   const sync = useMutation({
     mutationFn: async (rows: { id: string; revision: string }[]) => {
       for (const row of rows)
@@ -338,8 +384,10 @@ function Dashboard({
     note: 0,
   };
   for (const item of items) counts[item.kind]++;
+  const selectedActive = librarySelection ? items.filter(item => selectionIds.has(item.id)).length : 0;
   const matches = items.filter(
     (item) =>
+      (!librarySelection || selectionIds.has(item.id)) &&
       (!kind || kind === item.kind) &&
       (!favorite || !!item.favorite_at) &&
       (!retrySession || retry.data?.ids.has(item.id)) &&
@@ -348,7 +396,7 @@ function Dashboard({
   );
   const dashboard = plan(items, cards, queue, direction);
   const deck =
-    !kind && !filtering && !favorite && !retrySession && difficultMinimum === "0" ? dashboard : plan(matches, cards, queue, direction);
+    !kind && !filtering && !favorite && !retrySession && !librarySelection && difficultMinimum === "0" ? dashboard : plan(matches, cards, queue, direction);
   const flash = mode === "fsrs";
   const ids = new Set(matches.map((i) => i.id));
   const candidates = flash
@@ -361,6 +409,7 @@ function Dashboard({
   const total = Math.min(count, available);
   const loading =
     prepare.isPending ||
+    prepareSelection.isPending ||
     (!flash && quiz.isFetching) ||
     (filtering && filtered.isFetching) ||
     (!!retrySession && (retry.isPending || retry.isFetching || retry.isError)) ||
@@ -371,7 +420,7 @@ function Dashboard({
     goal === undefined ? 0 : Math.max(0, goal - queue.review_remaining);
   return (
     <>
-      {!retrySession && <>
+      {!retrySession && !librarySelection && <>
       <section className="card practice-stats" aria-label="Hôm nay">
         <div>
           Đến hạn<strong>{dashboard.due}</strong>
@@ -409,6 +458,14 @@ function Dashboard({
         </div>
       )}
       </>}
+      {librarySelection && <section className="card retry-session" aria-label="Luyện nhóm đã chọn">
+        <h2>Luyện nhóm đã chọn</h2>
+        <p><strong>{librarySelection.ids.length} mục đã chọn</strong> · {selectedActive} mục còn đang học.</p>
+        {selectedActive < librarySelection.ids.length && <p role="status">Bỏ qua {librarySelection.ids.length - selectedActive} mục đã nhớ hoặc không còn khả dụng.</p>}
+        <p className="practice-hint">Câu hỏi chỉ lấy từ nhóm này. Đáp án nhiễu có thể lấy từ kiến thức khác cùng ngôn ngữ. Không thay đổi FSRS.</p>
+        {librarySelection.ids.length > 50 && <p className="practice-hint">Tối đa 50 câu ngẫu nhiên mỗi phiên.</p>}
+        <button type="button" onClick={() => { setSize("10"); setActivity("manual"); clearLibrarySelection(); }}>Bỏ chọn nhóm</button>
+      </section>}
       {retrySession && <section className="card retry-session" aria-label="Ôn lại câu sai">
         <h2>Ôn lại câu sai</h2>
         <p className="practice-hint">Chỉ luyện các mục sai của phiên đã chọn. Không gồm mục đã nhớ hoặc đã xóa; lịch FSRS không thay đổi.</p>
@@ -425,12 +482,15 @@ function Dashboard({
           className="card practice-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (loading || !total) return;
-            const questions = flash
+            if (loading || !total || (librarySelection && prepareSelection.isError)) return;
+            let questions: Question[] | null = flash
               ? await prepare
                   .mutateAsync(deck.ready.slice(0, total))
                   .catch(() => null)
               : pool.build(examCandidates, total);
+            if (librarySelection && questions?.length) {
+              questions = await prepareSelection.mutateAsync(questions).catch(() => null);
+            }
             if (questions?.length)
               begin({
                 id: crypto.randomUUID(),
@@ -458,11 +518,21 @@ function Dashboard({
               </button>
             </p>
           )}
+          {librarySelection && prepareSelection.isError && (
+            <p role="alert">
+              Nhóm đã thay đổi hoặc chưa tải được. Hãy cập nhật danh sách trước khi bắt đầu.{" "}
+              <button type="button" onClick={() => {
+                prepareSelection.reset();
+                void data.refetch();
+                void quiz.refetch();
+              }}>Tải lại nhóm</button>
+            </p>
+          )}
           <div className="practice-pair practice-mode-options">
             <button
               type="button"
               aria-pressed={flash}
-              disabled={!!retrySession}
+              disabled={!!retrySession || !!librarySelection}
               onClick={() => setActivity("fsrs")}
             >
               <Layers size={20} />
@@ -488,6 +558,7 @@ function Dashboard({
                 ? "Tạo đề trắc nghiệm theo bộ lọc bên dưới. Đáp án đúng chỉ hiện khi nộp bài; kết quả lưu từng câu, không thay đổi lịch FSRS."
                 : "Chọn 1 trong 4 đáp án từ cùng ngôn ngữ. Lưu kết quả riêng, giữ nguyên lịch FSRS."}
           </p>
+          {!librarySelection && <>
           <label className="practice-favorite-filter">
             <input type="checkbox" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} />
             Chỉ mục yêu thích
@@ -501,7 +572,9 @@ function Dashboard({
           </label>
           {difficultMinimum !== "0" && difficult.isError && <div role="alert">Không thể tải sổ từ khó. <button type="button" onClick={() => void difficult.refetch()}>Thử lại</button></div>}
           {favorite && <p className="practice-hint">Mục đã nhớ vẫn được lưu trong Yêu thích nhưng cần Học lại để đưa trở về lịch ôn.</p>}
+          </>}
           <div className="practice-fields">
+            {!librarySelection && <>
             <label>
               Danh mục
               <select value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -535,6 +608,7 @@ function Dashboard({
                 ))}
               </select>
             </label>
+            </>}
             <label>
               Chiều thẻ
               <select
@@ -577,18 +651,21 @@ function Dashboard({
               : loading
               ? "Đang cập nhật…"
               : !matches.length
-                ? "Không có kiến thức khớp bộ lọc."
+                ? librarySelection ? "Không còn mục đang học trong nhóm." : "Không có kiến thức khớp bộ lọc."
                 : !available
                   ? flash
                     ? "Chưa có thẻ phù hợp trong lịch hôm nay. Bạn có thể luyện trắc nghiệm."
-                    : "Cần ít nhất 4 đáp án khác nhau trong ngôn ngữ này để tạo câu trắc nghiệm."
+                    : librarySelection
+                      ? "Nhóm chưa có câu phù hợp. Cần nội dung câu hỏi và ít nhất 4 đáp án khác nhau trong ngôn ngữ."
+                      : "Cần ít nhất 4 đáp án khác nhau trong ngôn ngữ này để tạo câu trắc nghiệm."
                   : available + " câu có thể luyện · Tối đa 50 câu mỗi phiên"}
           </p>
-          {exam && !loading && available > 0 && count > available && <p className="practice-hint">Chỉ có {available} câu phù hợp. Đề sẽ gồm {available} câu.</p>}
+          {(exam || librarySelection) && !loading && available > 0 && count > available && <p className="practice-hint">Chỉ có {available} câu phù hợp. {exam ? "Đề" : "Phiên"} sẽ gồm {available} câu.</p>}
           <button
             className="primary"
             disabled={
               loading ||
+              (!!librarySelection && prepareSelection.isError) ||
               !available ||
               count < 1 ||
               count > 50 ||
