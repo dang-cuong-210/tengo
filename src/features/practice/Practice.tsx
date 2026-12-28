@@ -44,6 +44,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
   const language = languages.find((l) => l.id === selected) ?? languages[0];
   const [run, setRun] = useState<Run>();
   const [retrySource, setRetrySource] = useState<string>();
+  const retryActive = !!(retrySource || (params.get("language") === language?.id && params.get("retrySession")));
   return (
     <div className="practice">
       <header>
@@ -87,6 +88,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
               ))}
             </select>
           </label>
+          {!retryActive && <>
           <Link className="card speaking-entry" to={`/practice/difficult?language=${encodeURIComponent(language.id)}`}>
             <div><strong>Sổ từ khó</strong><p>Ôn lại những mục đã trả lời sai trong 30 ngày gần nhất.</p></div>
             <ArrowRight size={20} aria-hidden="true" />
@@ -99,6 +101,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
             <div><strong>Luyện đọc & nói</strong><p>Nghe mẫu, đọc thành tiếng và nghe lại giọng của mình.</p></div>
             <ArrowRight size={20} aria-hidden="true" />
           </Link>
+          </>}
           <Setup
             key={language.id}
             language={language}
@@ -107,6 +110,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
                 ?.daily_review_goal
             }
             retrySource={retrySource}
+            clearRetrySource={() => setRetrySource(undefined)}
             begin={next => {
               setRetrySource(undefined);
               setRun(next);
@@ -137,11 +141,13 @@ function Setup({
   goal,
   begin,
   retrySource,
+  clearRetrySource,
 }: {
   language: Language;
   goal?: number;
   begin: (run: Run) => void;
   retrySource?: string;
+  clearRetrySource: () => void;
 }) {
   const [saved, setSaved] = useState(() => read(language));
   const resume = useMutation({
@@ -207,18 +213,20 @@ function Setup({
         </button>
       </section>
     );
-  return <Dashboard language={language} goal={goal} begin={begin} retrySource={retrySource} />;
+  return <Dashboard language={language} goal={goal} begin={begin} retrySource={retrySource} clearRetrySource={clearRetrySource} />;
 }
 function Dashboard({
   language,
   goal,
   begin,
   retrySource,
+  clearRetrySource,
 }: {
   language: Language;
   goal?: number;
   begin: (run: Run) => void;
   retrySource?: string;
+  clearRetrySource: () => void;
 }) {
   const id = language.id;
   const [params, setParams] = useSearchParams();
@@ -363,6 +371,7 @@ function Dashboard({
     goal === undefined ? 0 : Math.max(0, goal - queue.review_remaining);
   return (
     <>
+      {!retrySession && <>
       <section className="card practice-stats" aria-label="Hôm nay">
         <div>
           Đến hạn<strong>{dashboard.due}</strong>
@@ -399,11 +408,12 @@ function Dashboard({
           )}
         </div>
       )}
+      </>}
       {retrySession && <section className="card retry-session" aria-label="Ôn lại câu sai">
         <h2>Ôn lại câu sai</h2>
         <p className="practice-hint">Chỉ luyện các mục sai của phiên đã chọn. Không gồm mục đã nhớ hoặc đã xóa; lịch FSRS không thay đổi.</p>
         {retry.isPending || retry.isFetching ? <p role="status">Đang tải câu sai…</p> : retry.isError ? <><p role="alert">Không thể tải câu sai từ phiên này.</p><button type="button" onClick={() => void retry.refetch()}>Thử tải lại</button></> : <p>{retry.data?.ids.size ?? 0} mục có thể đưa vào ôn{retry.data && retry.data.wrong > retry.data.ids.size ? `; bỏ qua ${retry.data.wrong - retry.data.ids.size} mục không còn phù hợp` : ""}.</p>}
-        <button type="button" onClick={() => { setRetrySession(""); setSize("10"); const next = new URLSearchParams(params); next.delete("retrySession"); setParams(next, { replace: true }); }}>Bỏ lọc phiên cũ</button>
+        <button type="button" onClick={() => { setRetrySession(""); clearRetrySource(); setSize("10"); const next = new URLSearchParams(params); next.delete("retrySession"); setParams(next, { replace: true }); }}>Bỏ lọc phiên cũ</button>
       </section>}
       {!items.length ? (
         <div className="card">

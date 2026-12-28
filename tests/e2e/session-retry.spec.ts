@@ -14,8 +14,8 @@ test("retry session only reviews active failed items, does not alter FSRS, and r
   const deleted = clone("Deleted item", "deleted", { deleted_at: "2026-12-27T00:00:00Z" });
   setup.tables.knowledge_items.push(clone("花", "hoa"), learned, deleted);
   setup.tables.review_cards = [];
-  const session = (language_id: string) => ({
-    id: crypto.randomUUID(), user_id: uid, language_id, mode: "manual",
+  const session = (language_id: string, id: string = crypto.randomUUID()) => ({
+    id, user_id: uid, language_id, mode: "manual",
     started_at: "2026-12-27T01:00:00Z", ended_at: "2026-12-27T02:00:00Z",
     answer_count: 5, correct_count: 1, total_response_ms: 5000, accuracy: .2,
   });
@@ -55,7 +55,7 @@ test("retry session only reviews active failed items, does not alter FSRS, and r
       const completed = submissions.filter(entry => entry.session_id === payload.session_id);
       const correct = completed.filter(entry => entry.is_correct === true).length;
       const row = {
-        ...session(jaId), id: String(payload.session_id), answer_count: completed.length,
+        ...session(jaId, String(payload.session_id)), answer_count: completed.length,
         correct_count: correct, accuracy: completed.length ? correct / completed.length : 0,
       };
       sessions.push(row);
@@ -78,6 +78,8 @@ test("retry session only reviews active failed items, does not alter FSRS, and r
   await expect(page.getByText("2 mục sai đã nhớ hoặc không còn trong thư viện, không đưa vào ôn.")).toBeVisible();
   await link.click();
   const banner = page.getByRole("region", { name: "Ôn lại câu sai" });
+  await expect(page.getByRole("region", { name: "Hôm nay" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Sổ từ khó/ })).toHaveCount(0);
   await expect(banner.getByText("1 mục có thể đưa vào ôn; bỏ qua 2 mục không còn phù hợp.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Flashcard", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Trắc nghiệm", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -99,6 +101,8 @@ test("retry session only reviews active failed items, does not alter FSRS, and r
   await expect(page.getByText("Không thể tải câu sai từ phiên này.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Bắt đầu", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Bỏ lọc phiên cũ" }).click();
+  await expect(page.getByRole("region", { name: "Hôm nay" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Sổ từ khó/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Bắt đầu · 4 câu" })).toBeEnabled();
   expect(page.url()).not.toContain("retrySession");
   expect(commands).toEqual(["start", "manual_answer", "finish"]);
