@@ -240,13 +240,13 @@ test("saved groups can be named, categorized, searched and filtered without losi
     await group.getByRole("button", { name: "Lưu tên và nhãn" }).click();
     await expect(group.getByText(name, { exact: true })).toBeVisible();
   };
-  await createNamedGroup(first.title, "N1 – Từ công việc", "JLPT");
+  await createNamedGroup(String(first.title), "N1 – Từ công việc", "JLPT");
   await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
   await page.locator(".practice-pair button").first().click();
   await page.getByRole("button", { name: "Xem tổng kết" }).click();
   await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
   await expect(page.getByRole("region", { name: "Luyện nhóm đã chọn" }).getByText("Đã luyện 1/1 mục")).toBeVisible();
-  await createNamedGroup(second.title, "Ôn cuối tuần", "Cuối tuần");
+  await createNamedGroup(String(second.title), "Ôn cuối tuần", "Cuối tuần");
   await page.goto("/practice");
   const saved = page.getByRole("region", { name: "Nhóm đang luyện" });
   const groupA = saved.locator(".saved-group-row").filter({ hasText: "N1 – Từ công việc" });
