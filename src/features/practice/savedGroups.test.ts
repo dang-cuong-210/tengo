@@ -1,0 +1,46 @@
+import { test, expect } from "vitest";
+import { readSavedGroups, findSavedGroup, saveGroupSelection, removeSavedGroup, savedGroupLimit } from "./savedGroups";
+import { groupPracticePath } from "./librarySelection";
+import { readGroupProgress, recordGroupProgress, resetGroupProgress } from "./groupProgress";
+const userId = "11111111-1111-4111-8111-111111111111";
+const workspaceId = "22222222-2222-4222-8222-222222222222";
+const other = "33333333-3333-4333-8333-333333333333";
+const groupId = "44444444-4444-4444-8444-444444444444";
+const itemA = "55555555-5555-4555-8555-555555555555";
+const itemB = "66666666-6666-4666-8666-666666666666";
+const selection = { userId, workspaceId, groupId, ids: [itemA, itemB] };
+const key = "tengo.saved-groups.v1:" + userId + ":" + workspaceId;
+
+test("saved groups retain exact IDs, are scoped, and can be removed without touching progress", () => {
+  localStorage.removeItem(key);
+  expect(readSavedGroups(userId, workspaceId)).toEqual({ groups: [], saved: true });
+  expect(saveGroupSelection(selection)).toBe("saved");
+  expect(findSavedGroup(userId, workspaceId, groupId)?.selection).toEqual(selection);
+  expect(groupPracticePath(selection)).toContain("group=" + groupId);
+  expect(groupPracticePath(selection)).not.toContain(itemA);
+  expect(saveGroupSelection({ ...selection, ids: [itemB, itemA] })).toBe("saved");
+  expect(saveGroupSelection({ ...selection, ids: [itemA] })).toBe("unavailable");
+  expect(readSavedGroups(userId, workspaceId).groups).toHaveLength(1);
+  expect(findSavedGroup(other, workspaceId, groupId)).toBeUndefined();
+  expect(findSavedGroup(userId, other, groupId)).toBeUndefined();
+  recordGroupProgress(selection, [itemA]);
+  expect(removeSavedGroup(userId, workspaceId, groupId)).toEqual({ groups: [], saved: true });
+  expect(findSavedGroup(userId, workspaceId, groupId)).toBeUndefined();
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  resetGroupProgress(selection);
+  localStorage.removeItem(key);
+});
+
+test("saved group capacity and corrupt records never silently overwrite existing groups", () => {
+  localStorage.removeItem(key);
+  for (let index = 0; index < savedGroupLimit; index++) {
+    expect(saveGroupSelection({ ...selection, groupId: crypto.randomUUID() })).toBe("saved");
+  }
+  expect(saveGroupSelection(selection)).toBe("full");
+  expect(readSavedGroups(userId, workspaceId).groups).toHaveLength(savedGroupLimit);
+  localStorage.setItem(key, "not JSON");
+  expect(readSavedGroups(userId, workspaceId).saved).toBe(false);
+  expect(saveGroupSelection(selection)).toBe("unavailable");
+  expect(localStorage.getItem(key)).toBe("not JSON");
+  localStorage.removeItem(key);
+});

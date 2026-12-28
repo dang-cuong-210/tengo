@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { refreshStatistics } from "../../hooks/useStatistics";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Layers, ListChecks, ArrowRight, Target, ClipboardCheck } from "lucide-react";
 import { useWorkspace } from "../../hooks/useWorkspace";
 import type { Language, Workspace } from "../../types/domain";
@@ -23,7 +23,9 @@ import {
 import { plan, quizPool, uniqueQuizPrompts, type Question } from "./deck";
 import { Round, type Run } from "./Round";
 import { read, restore, clear } from "./resume";
-import { readLibrarySelection, type LibraryPracticeSelection } from "./librarySelection";
+import { groupPracticePath, groupIdSchema, readLibrarySelection, type LibraryPracticeSelection } from "./librarySelection";
+import { findSavedGroup } from "./savedGroups";
+import { SavedGroups, SaveCurrentGroup } from "./SavedGroups";
 import { readGroupProgress, recordGroupProgress, resetGroupProgress } from "./groupProgress";
 import "./practice.css";
 
@@ -41,6 +43,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
   const languages = workspace.languages.filter((l) => !l.is_archived);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const [selected, setSelected] = useState(
     params.get("language") ?? workspace.settings.active_language_id,
   );
@@ -49,15 +52,27 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
   const [retrySource, setRetrySource] = useState<string>();
   const retryActive = !!(retrySource || (params.get("language") === language?.id && params.get("retrySession")));
   const selectionRequested = !retrySource && params.has("selection");
+  const stateSelection = language ? readLibrarySelection(location.state, language.user_id, language.id) : null;
+  const groupParam = params.get("group");
+  const savedSelection = language && groupParam && groupIdSchema.safeParse(groupParam).success
+    ? findSavedGroup(language.user_id, language.id, groupParam)?.selection
+    : undefined;
   const rawSelection = selectionRequested
     ? params.get("selection") === "1" && language && params.get("language") === language.id
-      ? readLibrarySelection(location.state, language.user_id, language.id)
+      ? groupParam
+        ? savedSelection ?? (stateSelection?.groupId === groupParam ? stateSelection : null)
+        : stateSelection
       : null
     : undefined;
   // Old history entries remain usable and get a stable, per-entry group key.
   const librarySelection = rawSelection
     ? { ...rawSelection, groupId: rawSelection.groupId ?? `legacy-${location.key}` }
     : rawSelection;
+  const returnGroup = run?.groupId
+    ? librarySelection && librarySelection.groupId === run.groupId && librarySelection.userId === run.language.user_id && librarySelection.workspaceId === run.language.id
+      ? librarySelection
+      : findSavedGroup(run.language.user_id, run.language.id, run.groupId)?.selection
+    : undefined;
   function clearLibrarySelection() {
     if (language) setParams({ language: language.id, mode: "manual" }, { replace: true });
   }
@@ -72,8 +87,13 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
       ) : run ? (
         <Round
           run={run}
-          onDoneLabel={run.groupId && run.groupId === librarySelection?.groupId ? "Tiếp tục nhóm" : undefined}
-          onDone={() => setRun(undefined)}
+          onDoneLabel={returnGroup ? "Tiếp tục nhóm" : undefined}
+          onDone={() => {
+            if (returnGroup && returnGroup.groupId !== librarySelection?.groupId) {
+              navigate(groupPracticePath(returnGroup), { state: { librarySelection: returnGroup } });
+            }
+            setRun(undefined);
+          }}
           onRetry={() => {
             // Start a fresh setup scoped to the completed server session.
             setRetrySource(run.id);
@@ -107,6 +127,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
             </select>
           </label>
           {!retryActive && !selectionRequested && <>
+          <SavedGroups key={language.id} language={language} />
           <Link className="card speaking-entry" to={`/practice/difficult?language=${encodeURIComponent(language.id)}`}>
             <div><strong>Sổ từ khó</strong><p>Ôn lại những mục đã trả lời sai trong 30 ngày gần nhất.</p></div>
             <ArrowRight size={20} aria-hidden="true" />
@@ -128,7 +149,7 @@ function PracticePage({ workspace }: { workspace: Workspace }) {
               <button type="button" onClick={clearLibrarySelection}>Bỏ chọn nhóm</button>
             </section>
           ) : <Setup
-            key={language.id}
+            key={language.id + ":" + (librarySelection?.groupId ?? "default")}
             language={language}
             goal={
               workspace.goals.find((g) => g.language_id === language.id)
@@ -484,6 +505,7 @@ function Dashboard({
       </>}
       {librarySelection && <section className="card retry-session" aria-label="Luyện nhóm đã chọn">
         <h2>Luyện nhóm đã chọn</h2>
+        {librarySelection.groupId && <SaveCurrentGroup key={librarySelection.groupId} selection={librarySelection} />}
         <p><strong>{librarySelection.ids.length} mục đã chọn</strong> · {selectedActive} mục còn đang học.</p>
         {selectedActive < librarySelection.ids.length && <p role="status">Bỏ qua {librarySelection.ids.length - selectedActive} mục đã nhớ hoặc không còn khả dụng.</p>}
         <p className="practice-hint">Câu hỏi chỉ lấy từ nhóm này. Đáp án nhiễu có thể lấy từ kiến thức khác cùng ngôn ngữ. Không thay đổi FSRS.</p>

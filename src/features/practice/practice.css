@@ -371,3 +371,16 @@
 .group-progress { display: grid; gap: 7px; min-width: 0; }
 .group-progress small { color: var(--muted); }
 .group-progress progress { height: 8px; }
+
+.saved-groups { display: grid; gap: 12px; min-width: 0; }
+.saved-groups-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.saved-groups h2, .saved-groups p { margin: 0; }
+.saved-group-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+.saved-group-info, .saved-group-actions, .saved-group-save { display: grid; gap: 6px; min-width: 0; }
+.saved-group-info small, .saved-groups-heading small { color: var(--muted); }
+.saved-group-actions .button, .saved-group-actions button { min-height: 44px; justify-content: center; text-align: center; white-space: normal; }
+.saved-group-save button { min-height: 44px; }
+@media (max-width: 480px) {
+  .saved-group-row { grid-template-columns: minmax(0, 1fr); }
+  .saved-group-actions { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+}

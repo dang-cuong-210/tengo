@@ -156,7 +156,10 @@ test("large groups split at 50, persist confirmed progress across reload and do 
   expect(accepted).toHaveLength(0);
   // A failed, pending answer is not counted as completed.
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("tengo.library-group.v1:")).length)).toBe(0);
-  await page.reload();
+  await page.goto("/practice");
+  const savedGroups = page.getByRole("region", { name: "Nhóm đang luyện" });
+  await expect(savedGroups.getByText("Nhóm 53 mục")).toBeVisible();
+  await expect(savedGroups.getByText("Đã luyện 0/53 mục")).toBeVisible();
   await page.getByRole("button", { name: "Tiếp tục phiên" }).click();
   await page.getByRole("button", { name: "Thử lưu lại" }).click();
   await expect(page.getByRole("button", { name: "Câu tiếp theo" })).toBeEnabled();
@@ -167,6 +170,13 @@ test("large groups split at 50, persist confirmed progress across reload and do 
   await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
   await expect(group.getByText("Đã luyện 1/53 mục")).toBeVisible();
   await expect(group.getByText("52 câu còn có thể luyện trong nhóm.")).toBeVisible();
+  await page.goto("/practice");
+  await expect(savedGroups.getByText("Đã luyện 1/53 mục")).toBeVisible();
+  await savedGroups.getByRole("link", { name: "Tiếp tục nhóm", exact: true }).click();
+  await expect(group.getByText("Đã luyện 1/53 mục")).toBeVisible();
+  const groupUrl = page.url();
+  // A reopened PWA may retain the URL but not React Router history state.
+  await page.evaluate(() => history.replaceState(null, "", location.href));
   await page.reload();
   await expect(group.getByText("Đã luyện 1/53 mục")).toBeVisible();
   await expect(start).toBeEnabled();
@@ -179,4 +189,18 @@ test("large groups split at 50, persist confirmed progress across reload and do 
   await expect(group.getByText("Đã luyện 2/53 mục")).toBeVisible();
   expect(accepted).toHaveLength(2);
   expect(accepted[1].knowledge_item_id).not.toBe(accepted[0].knowledge_item_id);
+  await page.goto("/practice");
+  await expect(savedGroups.getByText("Đã luyện 2/53 mục")).toBeVisible();
+  const language = page.getByRole("combobox", { name: "Ngôn ngữ luyện tập" });
+  await language.selectOption(enId);
+  await expect(savedGroups.getByText("Nhóm 53 mục")).toHaveCount(0);
+  await language.selectOption(jaId);
+  await expect(savedGroups.getByText("Nhóm 53 mục")).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  await savedGroups.getByRole("button", { name: "Bỏ lưu", exact: true }).click();
+  await expect(savedGroups.getByText("Nhóm 53 mục")).toHaveCount(0);
+  expect(accepted).toHaveLength(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto(groupUrl);
+  await expect(page.getByRole("heading", { name: "Không tìm thấy nhóm đã chọn" })).toBeVisible();
 });

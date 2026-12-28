@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ListChecks, Pencil } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { groupPracticePath } from "../practice/librarySelection";
+import { saveGroupSelection } from "../practice/savedGroups";
 import { knowledgeService } from "../../services/knowledge";
 import { contentBatchLimit } from "../../services/bulkContent";
 import { BulkContentEditor } from "./BulkContentEditor";
@@ -197,9 +199,11 @@ export function BulkKnowledgeList({
               type="button"
               className="primary"
               disabled={busy || !selected.length}
-              onClick={() => navigate(`/practice?language=${encodeURIComponent(workspaceId)}&selection=1&mode=manual`, {
-                state: { librarySelection: { userId, workspaceId, groupId: crypto.randomUUID(), ids: [...selected] } },
-              })}
+              onClick={() => {
+                const selection = { userId, workspaceId, groupId: crypto.randomUUID(), ids: [...selected] };
+                saveGroupSelection(selection);
+                navigate(groupPracticePath(selection), { state: { librarySelection: selection } });
+              }}
             >
               <ListChecks size={17} aria-hidden="true" /> Luyện nhóm đã chọn
             </button>
