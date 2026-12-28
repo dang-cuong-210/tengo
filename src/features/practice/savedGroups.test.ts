@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { readSavedGroups, findSavedGroup, saveGroupSelection, removeSavedGroup, savedGroupLimit, groupNameLimit, groupCategoryLimit, groupSearchKey, savedGroupName, updateSavedGroupMetadata } from "./savedGroups";
+import { readSavedGroups, findSavedGroup, saveGroupSelection, removeSavedGroup, savedGroupLimit, groupNameLimit, groupCategoryLimit, groupSearchKey, savedGroupName, updateSavedGroupMetadata, setSavedGroupPinned } from "./savedGroups";
 import { groupPracticePath } from "./librarySelection";
 import { readGroupProgress, recordGroupProgress, resetGroupProgress, editGroupMembers } from "./groupProgress";
 const userId = "11111111-1111-4111-8111-111111111111";
@@ -111,4 +111,31 @@ test("adding existing selections deduplicates and retains the original group ord
   expect(planGroupAddition(group, [itemA, itemB])).toEqual({
     added: [], already: 2, ids: [itemA, itemB],
   });
+});
+
+test("pinning is persistent, scoped and preserves membership, progress and metadata", () => {
+  localStorage.removeItem(key);
+  resetGroupProgress(selection);
+  const secondGroupId = crypto.randomUUID();
+  expect(saveGroupSelection(selection)).toBe("saved");
+  expect(saveGroupSelection({ ...selection, groupId: secondGroupId })).toBe("saved");
+  updateSavedGroupMetadata(userId, workspaceId, groupId, { name: "Quan trọng", category: "N1" });
+  recordGroupProgress(selection, [itemA]);
+  const original = findSavedGroup(userId, workspaceId, groupId)!;
+  expect(setSavedGroupPinned(other, workspaceId, groupId, true).saved).toBe(false);
+  expect(setSavedGroupPinned(userId, workspaceId, crypto.randomUUID(), true).saved).toBe(false);
+  expect(setSavedGroupPinned(userId, workspaceId, groupId, true).saved).toBe(true);
+  const pinned = findSavedGroup(userId, workspaceId, groupId)!;
+  expect(pinned.pinnedAt).toBeDefined();
+  expect(pinned).toEqual({ ...original, pinnedAt: pinned.pinnedAt });
+  expect(readSavedGroups(userId, workspaceId).groups[0].selection.groupId).toBe(groupId);
+  expect(setSavedGroupPinned(userId, workspaceId, groupId, true).groups[0].pinnedAt).toBe(pinned.pinnedAt);
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  expect(editGroupMembers(pinned, [itemA])).toBe(true);
+  expect(findSavedGroup(userId, workspaceId, groupId)?.pinnedAt).toBe(pinned.pinnedAt);
+  expect(setSavedGroupPinned(userId, workspaceId, groupId, false).saved).toBe(true);
+  expect(findSavedGroup(userId, workspaceId, groupId)?.pinnedAt).toBeUndefined();
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  resetGroupProgress(selection);
+  localStorage.removeItem(key);
 });

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { organizationFixture } from "./organizationFixture";
-import { jaId, enId } from "./fixture";
+import { jaId, enId, uid } from "./fixture";
 
 test("selected library items stay scoped, survive reload, and are revalidated before practice", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
@@ -411,4 +411,51 @@ test("library bulk selection appends to an existing group, skips duplicates and 
   await page.reload();
   await expect(group.getByText("Đã luyện 1/3 mục")).toBeVisible();
   expect(answers.map(answer => answer.knowledge_item_id)).toEqual([first.id]);
+});
+
+test("pinned groups stay first across reload, filters and the bulk-add picker", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const state = await organizationFixture(page);
+  const [first, second] = state.tables.knowledge_items;
+  const groupA = { selection: { userId: uid, workspaceId: jaId, groupId: crypto.randomUUID(), ids: [first.id] }, name: "Nhóm N1", createdAt: 1000 };
+  const groupB = { selection: { userId: uid, workspaceId: jaId, groupId: crypto.randomUUID(), ids: [second.id] }, name: "Nhóm N2", createdAt: 2000 };
+  await page.goto("/practice");
+  await page.evaluate(({ a, b }) => {
+    localStorage.setItem("tengo.saved-groups.v1:" + a.selection.userId + ":" + a.selection.workspaceId, JSON.stringify([b, a]));
+    const { userId, workspaceId, groupId, ids } = a.selection;
+    localStorage.setItem("tengo.library-group.v1:" + userId + ":" + workspaceId + ":" + groupId,
+      JSON.stringify({ userId, workspaceId, groupId, completed: ids }));
+  }, { a: groupA, b: groupB });
+  await page.reload();
+  const saved = page.getByRole("region", { name: "Nhóm đang luyện" });
+  const rows = saved.locator(".saved-group-row");
+  const a = rows.filter({ hasText: "Nhóm N1" });
+  const b = rows.filter({ hasText: "Nhóm N2" });
+  await expect(rows.first()).toContainText("Nhóm N2");
+  await expect(a.getByText("Đã luyện hết", { exact: true })).toBeVisible();
+  await a.getByRole("button", { name: "Ghim nhóm", exact: true }).click();
+  await expect(rows.first()).toContainText("Nhóm N1");
+  await expect(a.getByRole("button", { name: "Bỏ ghim nhóm", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await saved.getByRole("button", { name: "Chỉ nhóm đã ghim" }).click();
+  await expect(a).toBeVisible();
+  await expect(b).toHaveCount(0);
+  await saved.getByRole("button", { name: "Bỏ bộ lọc" }).click();
+  await expect(b).toBeVisible();
+  await page.reload();
+  await expect(rows.first()).toContainText("Nhóm N1");
+  await expect(a.getByText("Đã luyện hết", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto("/library/category/all");
+  await page.getByRole("button", { name: "Chọn nhiều", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Chọn: " + second.title, exact: true }).check();
+  await page.getByRole("button", { name: "Thêm vào nhóm đã lưu", exact: true }).click();
+  const options = page.getByRole("combobox", { name: "Nhóm luyện tập" }).locator("option");
+  await expect(options.nth(1)).toHaveText("Đã ghim · Nhóm N1 (1)");
+  await expect(options.nth(2)).toHaveText("Nhóm N2 (1)");
+  await page.goto("/practice");
+  await a.getByRole("button", { name: "Bỏ ghim nhóm", exact: true }).click();
+  await expect(rows.first()).toContainText("Nhóm N2");
+  await page.reload();
+  await expect(rows.first()).toContainText("Nhóm N2");
+  await expect(a.getByText("Đã luyện hết", { exact: true })).toBeVisible();
 });

@@ -17,6 +17,7 @@ const savedGroupSchema = z.object({
   name: metadataSchema.shape.name.optional(),
   category: metadataSchema.shape.category.optional(),
   progressRevision: z.uuid().optional(),
+  pinnedAt: z.number().int().nonnegative().max(8640000000000000).optional(),
 });
 const groupsSchema = z.array(savedGroupSchema).max(savedGroupLimit)
   .refine(groups => new Set(groups.map(group => group.selection.groupId)).size === groups.length);
@@ -28,6 +29,11 @@ export function groupProgressStorageKey(scope: { userId: string; workspaceId: st
   return "tengo.library-group.v1:" + scope.userId + ":" + scope.workspaceId + ":" + scope.groupId + (revision ? ":" + revision : "");
 }
 
+/** Pinned groups lead, most recently pinned first. Unpinned groups tie here. */
+export function comparePinnedGroups(a: SavedGroup, b: SavedGroup) {
+  return Number(b.pinnedAt !== undefined) - Number(a.pinnedAt !== undefined) || (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0);
+}
+
 function keyFor(userId: string, workspaceId: string) {
   return "tengo.saved-groups.v1:" + userId + ":" + workspaceId;
 }
@@ -37,7 +43,7 @@ export function readSavedGroups(userId: string, workspaceId: string): ReadResult
     const raw = localStorage.getItem(keyFor(userId, workspaceId));
     const groups = raw ? groupsSchema.parse(JSON.parse(raw)) : [];
     if (groups.some(({ selection }) => selection.userId !== userId || selection.workspaceId !== workspaceId)) throw Error("scope");
-    return { groups: groups.sort((a, b) => b.createdAt - a.createdAt), saved: true };
+    return { groups: groups.sort((a, b) => comparePinnedGroups(a, b) || b.createdAt - a.createdAt), saved: true };
   } catch {
     return { groups: [], saved: false };
   }
@@ -139,5 +145,23 @@ export function replaceSavedGroupSelection(expected: SavedGroup, ids: string[], 
     return true;
   } catch {
     return false;
+  }
+}
+
+export function setSavedGroupPinned(userId: string, workspaceId: string, groupId: string, pinned: boolean): ReadResult {
+  const previous = readSavedGroups(userId, workspaceId);
+  const current = previous.groups.find(group => group.selection.groupId === groupId);
+  if (!previous.saved || !current || !groupIdSchema.safeParse(groupId).success || typeof pinned !== "boolean") {
+    return { ...previous, saved: false };
+  }
+  if ((current.pinnedAt !== undefined) === pinned) return previous;
+  const groups = previous.groups.map(group => group.selection.groupId === groupId
+    ? { ...group, pinnedAt: pinned ? Date.now() : undefined } : group)
+    .sort((a, b) => comparePinnedGroups(a, b) || b.createdAt - a.createdAt);
+  try {
+    localStorage.setItem(keyFor(userId, workspaceId), JSON.stringify(groups));
+    return { groups, saved: true };
+  } catch {
+    return { ...previous, saved: false };
   }
 }

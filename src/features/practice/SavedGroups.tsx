@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Pencil } from "lucide-react";
+import { ArrowRight, Pencil, Pin } from "lucide-react";
 import type { Language } from "../../types/domain";
 import { groupPracticePath, type LibraryPracticeSelection } from "./librarySelection";
 import { readGroupProgress } from "./groupProgress";
 import {
   findSavedGroup, readSavedGroups, removeSavedGroup, saveGroupSelection, savedGroupLimit,
   groupNameLimit, groupCategoryLimit, savedGroupName, groupSearchKey, updateSavedGroupMetadata,
+  comparePinnedGroups, setSavedGroupPinned,
   type SaveGroupResult, type SavedGroup,
 } from "./savedGroups";
 
@@ -46,6 +47,8 @@ export function SavedGroups({ language }: { language: Language }) {
   const [data, setData] = useState(() => readSavedGroups(userId, workspaceId));
   const [expanded, setExpanded] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
+  const [pinFailed, setPinFailed] = useState(false);
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [editing, setEditing] = useState<string>();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -64,20 +67,21 @@ export function SavedGroups({ language }: { language: Language }) {
     const completed = new Set(progress.completed);
     const count = group.selection.ids.filter(id => completed.has(id)).length;
     return { ...group, count, complete: count === group.selection.ids.length, progressSaved: progress.saved };
-  }).sort((a, b) => Number(a.complete) - Number(b.complete) || b.createdAt - a.createdAt);
+  }).sort((a, b) => comparePinnedGroups(a, b) || Number(a.complete) - Number(b.complete) || b.createdAt - a.createdAt);
   const categories = [...new Map(groups.filter(group => group.category)
     .map(group => ["label:" + groupSearchKey(group.category!), group.category!] as const)).entries()]
     .sort((a, b) => a[1].localeCompare(b[1], "vi"));
   const activeCategory = category === "all" || category === "none" || categories.some(([key]) => key === category) ? category : "all";
   const query = groupSearchKey(search);
   const matches = groups.filter(group =>
+    (!pinnedOnly || group.pinnedAt !== undefined) &&
     (!query || groupSearchKey(savedGroupName(group) + " " + (group.category ?? "")).includes(query)) &&
     (status === "all" || (status === "complete" ? group.complete : !group.complete)) &&
     (activeCategory === "all" || (activeCategory === "none" ? !group.category : "label:" + groupSearchKey(group.category ?? "") === activeCategory)),
   );
-  const filtering = !!query || status !== "all" || activeCategory !== "all";
+  const filtering = !!query || status !== "all" || activeCategory !== "all" || pinnedOnly;
   function clearFilters() {
-    setSearch(""); setStatus("all"); setCategory("all"); setExpanded(false);
+    setSearch(""); setStatus("all"); setCategory("all"); setPinnedOnly(false); setExpanded(false);
   }
   return <section className="card saved-groups" aria-label="Nhóm đang luyện">
     <div className="saved-groups-heading">
@@ -86,6 +90,7 @@ export function SavedGroups({ language }: { language: Language }) {
     </div>
     {!data.saved && <p role="alert">Không đọc được danh sách nhóm trên thiết bị.</p>}
     {removeFailed && <p role="alert">Chưa bỏ lưu được nhóm. Hãy thử lại.</p>}
+    {pinFailed && <p role="alert">Chưa lưu được thay đổi ghim nhóm. Hãy thử lại.</p>}
     {!groups.length && data.saved && <p className="practice-hint">Chọn nhiều mục trong Thư viện để lưu nhóm và luyện tiếp sau.</p>}
     {!!groups.length && <div className="saved-group-filters">
       <label className="saved-group-search">Tìm nhóm
@@ -106,13 +111,25 @@ export function SavedGroups({ language }: { language: Language }) {
           {categories.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>
+      <button type="button" className="saved-group-pin-filter" aria-pressed={pinnedOnly} onClick={() => { setPinnedOnly(value => !value); setExpanded(false); }}>
+        <Pin size={16} aria-hidden="true" fill={pinnedOnly ? "currentColor" : "none"} /> Chỉ nhóm đã ghim
+      </button>
       {filtering && <button type="button" onClick={clearFilters}>Bỏ bộ lọc</button>}
     </div>}
     {groups.length > 0 && matches.length === 0 && <p role="status">Không có nhóm khớp bộ lọc.</p>}
     {matches.slice(0, expanded ? matches.length : 3).map(group => (
       <article className="saved-group-row" key={group.selection.groupId}>
         <div className="saved-group-info">
-          <strong>{savedGroupName(group)}</strong>
+          <div className="saved-group-title">
+            <strong>{savedGroupName(group)}</strong>
+            <button type="button" className="saved-group-pin" aria-label={group.pinnedAt !== undefined ? "Bỏ ghim nhóm" : "Ghim nhóm"}
+              aria-pressed={group.pinnedAt !== undefined} title={group.pinnedAt !== undefined ? "Bỏ ghim nhóm" : "Ghim nhóm"}
+              onClick={() => {
+                const result = setSavedGroupPinned(userId, workspaceId, group.selection.groupId, group.pinnedAt === undefined);
+                setPinFailed(!result.saved);
+                if (result.saved) setData(result);
+              }}><Pin size={18} aria-hidden="true" fill={group.pinnedAt !== undefined ? "currentColor" : "none"} /></button>
+          </div>
           {group.name && <small>{group.selection.ids.length} mục</small>}
           {group.category && <span className="saved-group-category">{group.category}</span>}
           <small>{new Date(group.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</small>
@@ -151,11 +168,18 @@ export function SaveCurrentGroup({ selection }: { selection: LibraryPracticeSele
   const [group, setGroup] = useState(getSaved);
   const [status, setStatus] = useState<SaveGroupResult | undefined>();
   const [editing, setEditing] = useState(false);
+  const [pinFailed, setPinFailed] = useState(false);
   if (group) return <div className="saved-group-save">
     {(group.name || group.category) && <div className="saved-group-info">
       {group.name && <strong>{group.name}</strong>}
       {group.category && <span className="saved-group-category">{group.category}</span>}
     </div>}
+    {pinFailed && <p role="alert">Chưa lưu được thay đổi ghim nhóm. Hãy thử lại.</p>}
+    <button type="button" className="saved-group-pin-detail" aria-pressed={group.pinnedAt !== undefined} onClick={() => {
+      const result = setSavedGroupPinned(selection.userId, selection.workspaceId, group.selection.groupId, group.pinnedAt === undefined);
+      setPinFailed(!result.saved);
+      if (result.saved) setGroup(result.groups.find(entry => entry.selection.groupId === selection.groupId));
+    }}><Pin size={16} aria-hidden="true" fill={group.pinnedAt !== undefined ? "currentColor" : "none"} /> {group.pinnedAt !== undefined ? "Bỏ ghim nhóm" : "Ghim nhóm"}</button>
     {editing ? <GroupEditor group={group} onCancel={() => setEditing(false)}
       onSaved={updated => {
         setGroup(updated.find(entry => entry.selection.groupId === selection.groupId));

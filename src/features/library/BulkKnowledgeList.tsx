@@ -265,7 +265,7 @@ export function BulkKnowledgeList({
                   <select aria-label="Nhóm luyện tập" value={groupTarget} disabled={busy} onChange={event => { setGroupTarget(event.target.value); append.reset(); }}>
                     <option value="">Chọn nhóm…</option>
                     {groupOptions.map(group => <option key={group.selection.groupId} value={group.selection.groupId}>
-                      {savedGroupName(group)}{group.category ? " · " + group.category : ""} ({group.selection.ids.length})
+                      {group.pinnedAt !== undefined ? "Đã ghim · " : ""}{savedGroupName(group)}{group.category ? " · " + group.category : ""} ({group.selection.ids.length})
                     </option>)}
                   </select>
                 </label></div>

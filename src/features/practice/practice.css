@@ -415,3 +415,10 @@
 .group-member-row input[type="checkbox"] { width: 20px; height: 20px; }
 .group-member-row div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .group-member-row small { color: var(--muted); }
+
+/* Compact pin controls retain a touch-friendly target. */
+.saved-group-title { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 4px; align-items: center; min-width: 0; }
+.saved-group-title strong { min-width: 0; overflow-wrap: anywhere; }
+.saved-group-pin { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.saved-group-pin[aria-pressed="true"], .saved-group-pin-filter[aria-pressed="true"], .saved-group-pin-detail[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+.saved-group-pin-filter { min-height: 44px; justify-content: center; }
