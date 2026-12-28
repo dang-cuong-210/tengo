@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import type { Language } from "../../types/domain";
 import type { KnowledgeItem } from "../../types/knowledge";
-import { knowledgeService } from "../../services/knowledge";
 import { bulkLimit } from "../../services/bulkKnowledge";
 import { categories, meaningPreview } from "../library/catalog";
 import { editGroupMembers, readGroupProgress } from "./groupProgress";
 import { findSavedGroup, groupSearchKey, savedGroupName, type SavedGroup } from "./savedGroups";
 import { read } from "./resume";
+import { validateGroupAdditions } from "./groupMembership";
 
 export function GroupMembersEditor({ group, language, items, onCancel, onSaved }: {
   group: SavedGroup;
@@ -30,7 +30,7 @@ export function GroupMembersEditor({ group, language, items, onCancel, onSaved }
   const removed = original.filter(id => !selected.has(id));
   const query = groupSearchKey(search);
   const rows = [...new Set([...original, ...items.map(item => item.id)])].filter(id => {
-    if (view === "selected" && !selected.has(id)) return false;
+    if (view === "selected" && !selected.has(id) && !initial.has(id)) return false;
     const item = known.get(id);
     const label = item ? item.title + " " + meaningPreview(item) + " " + categories[item.kind].label : "Mục không còn khả dụng";
     return !query || groupSearchKey(label).includes(query);
@@ -40,15 +40,7 @@ export function GroupMembersEditor({ group, language, items, onCancel, onSaved }
     setError("");
     try {
       if (read(language)) throw new Error("session");
-      if (added.length) {
-        const latest: KnowledgeItem[] = [];
-        for (let index = 0; index < added.length; index += 50) {
-          latest.push(...await knowledgeService.getMany(language.id, added.slice(index, index + 50)));
-        }
-        const valid = new Set(latest.filter(item => item.user_id === language.user_id &&
-          item.language_id === language.id && item.deleted_at === null && item.memorized_at === null).map(item => item.id));
-        if (added.some(id => !valid.has(id))) throw new Error("changed");
-      }
+      await validateGroupAdditions(language, added);
       if (read(language)) throw new Error("session");
       if (!editGroupMembers(group, chosen)) throw new Error("storage");
       const updated = findSavedGroup(language.user_id, language.id, group.selection.groupId);
@@ -85,14 +77,14 @@ export function GroupMembersEditor({ group, language, items, onCancel, onSaved }
         const title = item?.title ?? "Mục không còn khả dụng";
         return <label className="group-member-row" key={id}>
           <input type="checkbox" aria-label={"Chọn mục: " + title}
-            checked={checked} disabled={busy || (!checked && (!item || chosen.length >= bulkLimit))}
+            checked={checked} disabled={busy || (!checked && ((!item && !initial.has(id)) || chosen.length >= bulkLimit))}
             onChange={() => {
               setError("");
               setChosen(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id]);
             }} />
           <div><strong>{title}</strong>
             {item && <small>{categories[item.kind].label} · {meaningPreview(item)}</small>}
-            {completed.has(id) && initial.has(id) && <small>Đã luyện</small>}
+            {initial.has(id) && !checked ? <small>Sẽ bỏ khỏi nhóm</small> : completed.has(id) && initial.has(id) && <small>Đã luyện</small>}
           </div>
         </label>;
       })}

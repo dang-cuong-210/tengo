@@ -326,6 +326,7 @@ test("editing a saved group retains completed items, adds new items and never de
   await group.getByRole("button", { name: "Sửa danh sách nhóm" }).click();
   const editor = page.getByRole("region", { name: "Sửa danh sách nhóm" });
   await editor.getByRole("checkbox", { name: "Chọn mục: " + removed.title, exact: true }).uncheck();
+  await expect(editor.getByText("Sẽ bỏ khỏi nhóm")).toBeVisible();
   await editor.getByRole("button", { name: "Hủy" }).click();
   await expect(group.getByText("2 mục đã chọn")).toBeVisible();
   await group.getByRole("button", { name: "Sửa danh sách nhóm" }).click();
@@ -351,4 +352,63 @@ test("editing a saved group retains completed items, adds new items and never de
   await expect(group.getByText("Đã luyện 2/2 mục")).toBeVisible();
   expect(answers.map(answer => answer.knowledge_item_id)).toEqual([retained.id, third.id]);
   expect(state.tables.knowledge_items.find(item => item.id === removed.id)?.deleted_at).toBeNull();
+});
+
+test("library bulk selection appends to an existing group, skips duplicates and preserves progress", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const state = await organizationFixture(page);
+  const [first, second, third] = state.tables.knowledge_items;
+  for (const [title, meaning] of [["花", "hoa"], ["山", "núi"]]) {
+    state.tables.knowledge_items.push({
+      ...first, id: crypto.randomUUID(), title, meaning, normalized_title: title,
+      attributes: { reading: title },
+    });
+  }
+  state.tables.review_cards = [];
+  const answers: Record<string, unknown>[] = [];
+  await page.route("**/rest/v1/rpc/practice_command", route => {
+    const { p_language_id, p_command, p_payload } = route.request().postDataJSON();
+    expect(p_language_id).toBe(jaId);
+    if (p_command === "manual_answer") answers.push(p_payload);
+    const current = answers.filter(answer => answer.session_id === p_payload.session_id);
+    const correct = current.filter(answer => answer.is_correct).length;
+    return route.fulfill({ json: p_command === "finish" ? {
+      answer_count: current.length, correct_count: correct,
+      accuracy: current.length ? correct / current.length : 0, total_response_ms: 100,
+    } : { id: p_payload.session_id } });
+  });
+  await page.goto("/library/category/all");
+  await page.getByRole("button", { name: "Chọn nhiều", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Chọn: " + first.title, exact: true }).check();
+  await page.getByRole("button", { name: "Luyện nhóm đã chọn", exact: true }).click();
+  const group = page.getByRole("region", { name: "Luyện nhóm đã chọn" });
+  await group.getByRole("button", { name: "Đặt tên nhóm" }).click();
+  await group.getByRole("textbox", { name: "Tên nhóm" }).fill("Ôn tập N1");
+  await group.getByRole("button", { name: "Lưu tên và nhãn" }).click();
+  const url = page.url();
+  await page.getByRole("button", { name: "Bắt đầu · 1 câu" }).click();
+  await page.locator(".practice-pair button").first().click();
+  await page.getByRole("button", { name: "Xem tổng kết" }).click();
+  await page.getByRole("button", { name: "Tiếp tục nhóm" }).click();
+  await expect(group.getByText("Đã luyện 1/1 mục")).toBeVisible();
+  await page.goto("/library/category/all");
+  await page.getByRole("button", { name: "Chọn nhiều", exact: true }).click();
+  for (const item of [first, second, third]) await page.getByRole("checkbox", { name: "Chọn: " + item.title, exact: true }).check();
+  await page.getByRole("button", { name: "Thêm vào nhóm đã lưu", exact: true }).click();
+  const picker = page.getByRole("region", { name: "Thêm vào nhóm đã lưu" });
+  await expect(picker.getByText("Thêm 2 mục · 1 mục đã có · Tổng 3/1000")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await picker.getByRole("button", { name: "Xác nhận thêm" }).click();
+  await expect(page.getByText("Đã thêm 2 mục vào Ôn tập N1. Bỏ qua 1 mục đã có.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Thêm vào nhóm đã lưu", exact: true }).click();
+  await expect(picker.getByText("Thêm 0 mục · 3 mục đã có · Tổng 3/1000")).toBeVisible();
+  await picker.getByRole("button", { name: "Xác nhận thêm" }).click();
+  await expect(page.getByText("Tất cả mục đã có trong nhóm; không tạo bản trùng.", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "Mở nhóm", exact: true }).click();
+  await expect(group.getByText("Đã luyện 1/3 mục")).toBeVisible();
+  await expect(group.getByText("Ôn tập N1", { exact: true })).toBeVisible();
+  expect(page.url()).toBe(url);
+  await page.reload();
+  await expect(group.getByText("Đã luyện 1/3 mục")).toBeVisible();
+  expect(answers.map(answer => answer.knowledge_item_id)).toEqual([first.id]);
 });

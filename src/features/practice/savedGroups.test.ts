@@ -101,3 +101,14 @@ test("membership edits keep identity, metadata and retained progress, and reject
   resetGroupProgress(selection);
   localStorage.removeItem(key);
 });
+
+test("adding existing selections deduplicates and retains the original group ordering", async () => {
+  const { planGroupAddition } = await import("./groupMembership");
+  const group = { selection, createdAt: Date.now() };
+  expect(planGroupAddition(group, [itemB, other, itemB, other])).toEqual({
+    added: [other], already: 1, ids: [itemA, itemB, other],
+  });
+  expect(planGroupAddition(group, [itemA, itemB])).toEqual({
+    added: [], already: 2, ids: [itemA, itemB],
+  });
+});

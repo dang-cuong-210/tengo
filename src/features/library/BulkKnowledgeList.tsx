@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ListChecks, Pencil } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ListChecks, Pencil, Plus } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { groupPracticePath } from "../practice/librarySelection";
-import { saveGroupSelection } from "../practice/savedGroups";
+import { saveGroupSelection, readSavedGroups, savedGroupName, type SavedGroup } from "../practice/savedGroups";
+import { appendGroupMembers, planGroupAddition } from "../practice/groupMembership";
 import { knowledgeService } from "../../services/knowledge";
 import { contentBatchLimit } from "../../services/bulkContent";
 import { BulkContentEditor } from "./BulkContentEditor";
@@ -39,6 +40,35 @@ export function BulkKnowledgeList({
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState("");
   const [selectionError, setSelectionError] = useState("");
+  const [groupPicker, setGroupPicker] = useState(false);
+  const [groupOptions, setGroupOptions] = useState<SavedGroup[]>([]);
+  const [groupTarget, setGroupTarget] = useState("");
+  const [groupLoadError, setGroupLoadError] = useState(false);
+  const [addedGroup, setAddedGroup] = useState<SavedGroup>();
+  const append = useMutation({
+    mutationFn: ({ group, ids }: { group: SavedGroup; ids: string[] }) => appendGroupMembers(language, group, ids),
+    onSuccess: ({ group, count, already }) => {
+      setAddedGroup(group);
+      setNotice(count ? `Đã thêm ${count} mục vào ${savedGroupName(group)}.${already ? " Bỏ qua " + already + " mục đã có." : ""}` : "Tất cả mục đã có trong nhóm; không tạo bản trùng.");
+      setGroupPicker(false);
+      setGroupOptions([]);
+      setGroupTarget("");
+    },
+  });
+  function openGroupPicker() {
+    const result = readSavedGroups(userId, workspaceId);
+    setGroupOptions(result.groups);
+    setGroupLoadError(!result.saved);
+    setGroupTarget(result.groups.length === 1 ? result.groups[0].selection.groupId : "");
+    setGroupPicker(true);
+    setConfirming(false);
+    setSelectionError("");
+    setNotice("");
+    setAddedGroup(undefined);
+    append.reset();
+  }
+  const destination = groupOptions.find(group => group.selection.groupId === groupTarget);
+  const addition = destination ? planGroupAddition(destination, selected) : undefined;
   const selectAll = useMutation({
     mutationFn: loadAll,
     onSuccess: (ids) => {
@@ -55,6 +85,8 @@ export function BulkKnowledgeList({
     onSuccess: async (count) => {
       setSelected([]);
       setConfirming(false);
+      setAddedGroup(undefined);
+      setGroupPicker(false);
       setNotice("Đã cập nhật " + count + " mục.");
       setActive(false);
       await Promise.all([
@@ -79,7 +111,7 @@ export function BulkKnowledgeList({
     onSuccess: (items) => setContentItems(items),
     onError: () => setSelectionError("Không tải được tất cả mục đã chọn. Hãy kiểm tra lại lựa chọn."),
   });
-  const busy = save.isPending || selectAll.isPending || loadContent.isPending;
+  const busy = save.isPending || selectAll.isPending || loadContent.isPending || append.isPending;
   const visibleIds = [...new Set(items.map((item) => item.id))];
   const remainingVisible = visibleIds.filter((id) => !selected.includes(id));
   const choices = action.endsWith("_topic")
@@ -116,6 +148,10 @@ export function BulkKnowledgeList({
   function cancel() {
     setActive(false);
     setSelected([]);
+    setGroupPicker(false);
+    setGroupTarget("");
+    setAddedGroup(undefined);
+    append.reset();
     setConfirming(false);
     setSelectionError("");
     save.reset();
@@ -134,6 +170,7 @@ export function BulkKnowledgeList({
       {notice && (
         <p role="status" className="bulk-notice">
           {notice}
+          {addedGroup && <>{" "}<Link to={groupPracticePath(addedGroup.selection)} state={{ librarySelection: addedGroup.selection }}>Mở nhóm</Link></>}
         </p>
       )}
       {!active ? (
@@ -207,6 +244,9 @@ export function BulkKnowledgeList({
             >
               <ListChecks size={17} aria-hidden="true" /> Luyện nhóm đã chọn
             </button>
+            <button type="button" disabled={busy || !selected.length} onClick={openGroupPicker}>
+              <Plus size={17} aria-hidden="true" /> Thêm vào nhóm đã lưu
+            </button>
             <button type="button" disabled={busy || !selected.length || selected.length > contentBatchLimit}
               onClick={() => {
                 setSelectionError("");
@@ -217,6 +257,31 @@ export function BulkKnowledgeList({
               {loadContent.isPending ? "Đang tải…" : "Chỉnh nội dung"}
             </button>
           </div>
+          {groupPicker && <section className="bulk-confirm" aria-label="Thêm vào nhóm đã lưu">
+            <h3>Thêm vào nhóm đã lưu</h3>
+            {groupLoadError ? <p role="alert">Không đọc được danh sách nhóm trên thiết bị.</p> : !groupOptions.length ?
+              <p>Chưa có nhóm trong ngôn ngữ này. Chọn “Luyện nhóm đã chọn” để tạo nhóm mới.</p> : <>
+                <div className="bulk-fields"><label>Nhóm luyện tập
+                  <select aria-label="Nhóm luyện tập" value={groupTarget} disabled={busy} onChange={event => { setGroupTarget(event.target.value); append.reset(); }}>
+                    <option value="">Chọn nhóm…</option>
+                    {groupOptions.map(group => <option key={group.selection.groupId} value={group.selection.groupId}>
+                      {savedGroupName(group)}{group.category ? " · " + group.category : ""} ({group.selection.ids.length})
+                    </option>)}
+                  </select>
+                </label></div>
+                {addition && <p role="status">Thêm {addition.added.length} mục · {addition.already} mục đã có · Tổng {addition.ids.length}/{bulkLimit}</p>}
+                {addition && addition.ids.length > bulkLimit && <p role="alert">Nhóm vượt giới hạn 1.000 mục. Bỏ chọn một số mục.</p>}
+                {append.isError && <p role="alert">{append.error.message === "session" ? "Hãy kết thúc phiên luyện đang dở trước khi thêm vào nhóm." : append.error.message === "changed" ? "Nhóm hoặc kiến thức đã thay đổi. Hãy mở lại hộp chọn và kiểm tra danh sách." : "Không lưu được nhóm. Kiểm tra kết nối hoặc thử lại."}</p>}
+                <div className="metadata-actions">
+                  <button type="button" className="primary" disabled={busy || !destination || !selected.length || !addition || addition.ids.length > bulkLimit}
+                    onClick={() => destination && append.mutate({ group: destination, ids: [...selected] })}>
+                    {append.isPending ? "Đang thêm…" : "Xác nhận thêm"}
+                  </button>
+                  <button type="button" disabled={busy} onClick={openGroupPicker}>Tải lại nhóm</button>
+                </div>
+              </>}
+            <button type="button" disabled={busy} onClick={() => { setGroupPicker(false); append.reset(); }}>Đóng</button>
+          </section>}
           <small>Chỉnh nội dung tối đa {contentBatchLimit} mục mỗi lượt; phân loại tối đa 1.000 mục.</small>
           <div className="bulk-fields">
             <label>
