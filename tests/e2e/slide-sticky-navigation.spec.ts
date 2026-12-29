@@ -34,4 +34,34 @@ test.describe("mobile slide controls", () => {
     await expect(page).toHaveURL(/\/library\/category\/vocabulary\?sort=oldest$/);
     expect(state.requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
   });
+  test("quick jump only offers items in the current filtered result and preserves back navigation", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    const state = await organizationFixture(page);
+    const [first, second, third] = state.tables.knowledge_items;
+    for (const item of [first, second, third]) item.favorite_at = "2026-12-20T00:00:00Z";
+    const excluded = { ...first, id: crypto.randomUUID(), title: "Không yêu thích",
+      normalized_title: "không yêu thích", favorite_at: null };
+    state.tables.knowledge_items.push(excluded);
+    await page.goto("/library/category/vocabulary?favorite=1&sort=oldest");
+    await page.locator(`a.knowledge-row[href="/library/items/${first.id}"]`).tap();
+    await expect(page.getByRole("heading", {name: String(first.title), exact: true})).toBeVisible();
+    const nav = page.getByRole("navigation", {name: "Chuyển kiến thức"});
+    const jump = nav.getByRole("button", {name: "Chọn nhanh mục"});
+    await jump.tap();
+    await expect(jump).toHaveAttribute("aria-expanded", "true");
+    const select = nav.getByRole("combobox", {name: "Đi đến mục"});
+    await expect(select.locator("option")).toHaveCount(3);
+    await expect(select).toHaveValue(first.id);
+    expect(await select.locator("option").allTextContents()).toEqual([
+      "1 · " + first.title, "2 · " + second.title, "3 · " + third.title,
+    ]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await select.selectOption(third.id);
+    await expect(page.getByRole("heading", {name: String(third.title), exact: true})).toBeVisible();
+    await expect(nav.getByText("3 / 3", {exact: true})).toBeVisible();
+    await expect(nav.getByRole("combobox", {name: "Đi đến mục"})).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/library\/category\/vocabulary\?favorite=1&sort=oldest$/);
+    expect(state.requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
+  });
 });

@@ -2048,6 +2048,13 @@ code {
 .knowledge-slide-nav button svg { flex: none; }
 .knowledge-slide-position { text-align: center; display: grid; gap: 2px; line-height: 1.25; min-width: 0; font-variant-numeric: tabular-nums; }
 .knowledge-slide-position small, .knowledge-slide-notice { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.knowledge-slide-nav .knowledge-slide-jump { display: grid; justify-items: center; gap: 2px; width: 100%; padding: 4px 2px; }
+.knowledge-slide-jump strong { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px; }
+.knowledge-slide-jump small { font-weight: 400; }
+.knowledge-slide-jump[aria-expanded="true"] svg { transform: rotate(180deg); }
+.knowledge-slide-jump-panel { grid-column: 1 / -1; min-width: 0; display: grid; gap: 4px; padding: 4px; }
+.knowledge-slide-jump-panel select { font-size: 16px; width: 100%; min-width: 0; max-width: 100%; }
+.knowledge-slide-jump-panel small { color: var(--muted); }
 .knowledge-swipe-area { touch-action: pan-y pinch-zoom; min-width: 0; }
 .slide-enter-next { animation: tengo-slide-next 160ms ease-out both; }
 .slide-enter-previous { animation: tengo-slide-previous 160ms ease-out both; }

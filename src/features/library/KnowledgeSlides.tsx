@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { libraryService } from "../../services/library";
 import { useLibraryContext } from "./LibraryLayout";
 import { readFilters } from "./filters";
@@ -32,14 +32,18 @@ function SlideViewer({itemId, children, source}: {
     enabled: source.type === "collection", staleTime: 15000,
   });
   const query = source.type === "items" ? itemsQuery : collectionQuery;
-  const ids = [...new Set((source.type === "items"
+  const rows = source.type === "items"
     ? itemsQuery.data?.pages.flat() ?? []
-    : collectionQuery.data?.pages.flatMap(page => page.items) ?? []).map(item => item.id))];
+    : collectionQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const labels = new Map(rows.map(item => [item.id, item.title] as const));
+  const ids = [...labels.keys()];
   const oldIds = slideIds(location.state?.librarySlideIds);
   const index = ids.indexOf(itemId);
   const prev = adjacentId(ids, itemId, -1, oldIds);
   const next = adjacentId(ids, itemId, 1, oldIds);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const jumpId = useId();
   const running = useRef(false), mounted = useRef(true), gesture = useRef<SlideGesture | null>(null);
   const direction = location.state?.librarySlideDirection === "next" ? "next"
     : location.state?.librarySlideDirection === "previous" ? "previous" : "";
@@ -70,15 +74,24 @@ function SlideViewer({itemId, children, source}: {
     });
     window.scrollTo({top: 0, behavior: "auto"});
   }
+  function jumpTo(id: string) {
+    const target = ids.indexOf(id);
+    if (running.current || !mounted.current || index < 0 || target < 0 || target === index) return;
+    running.current = true;
+    setJumpOpen(false);
+    open(id, target > index ? 1 : -1, ids);
+  }
   async function move(step: -1 | 1) {
     if (running.current || !mounted.current) return;
     const neighbor = step === 1 ? next : prev;
     if (neighbor) {
+      setJumpOpen(false);
       running.current = true;
       open(neighbor, step, ids);
       return;
     }
     if (step === -1 || !query.hasNextPage || index < 0) return;
+    setJumpOpen(false);
     running.current = true;
     setBusy(true);
     setNotice("");
@@ -142,7 +155,14 @@ function SlideViewer({itemId, children, source}: {
         <ChevronLeft size={21} aria-hidden="true" /><span>Trước</span>
       </button>
       <div className="knowledge-slide-position" aria-live="polite">
-        {query.isPending ? <span>Đang tải danh sách…</span> : index >= 0 ? <>
+        {query.isPending ? <span>Đang tải danh sách…</span> : index >= 0 ? ids.length > 1 ? (
+          <button type="button" className="knowledge-slide-jump" aria-label="Chọn nhanh mục"
+            aria-expanded={jumpOpen} aria-controls={jumpOpen ? jumpId : undefined} disabled={busy}
+            onClick={() => setJumpOpen(value => !value)}>
+            <strong>{index + 1} / {ids.length}{query.hasNextPage ? "+" : ""}<ChevronDown size={14} aria-hidden="true" /></strong>
+            <small>Vuốt trái / phải</small>
+          </button>
+        ) : <>
           <strong>{index + 1} / {ids.length}{query.hasNextPage ? "+" : ""}</strong>
           <small>Vuốt trái / phải</small>
         </> : <small>{query.isError ? "Chưa tải được danh sách" : "Ngoài bộ lọc hiện tại"}</small>}
@@ -150,6 +170,14 @@ function SlideViewer({itemId, children, source}: {
       <button type="button" onClick={() => void move(1)} aria-label="Mục tiếp theo" disabled={busy || (!next && (!query.hasNextPage || index < 0))}>
         <span>{busy ? "Đang tải" : "Tiếp"}</span><ChevronRight size={21} aria-hidden="true" />
       </button>
+      {jumpOpen && index >= 0 && ids.length > 1 && <div className="knowledge-slide-jump-panel" id={jumpId}>
+        <label>Đi đến mục
+          <select aria-label="Đi đến mục" value={itemId} disabled={busy} onChange={event => jumpTo(event.target.value)}>
+            {ids.map((id, position) => <option key={id} value={id}>{position + 1} · {labels.get(id)}</option>)}
+          </select>
+        </label>
+        {query.hasNextPage && <small>Hiện {ids.length} mục đã tải. Vuốt tiếp ở cuối để tải thêm.</small>}
+      </div>}
     </nav>
     {notice && <p className="knowledge-slide-notice" role="status">{notice}</p>}
     <div className={"knowledge-swipe-area" + (direction ? " slide-enter-" + direction : "")}
