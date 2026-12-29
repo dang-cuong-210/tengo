@@ -5,6 +5,7 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { libraryService } from "../../services/library";
 import { useLibraryContext } from "./LibraryLayout";
 import { readFilters } from "./filters";
+import { saveSlideResume } from "./slideResume";
 import { collectionResultQuery, knowledgeResultQuery } from "./resultQueries";
 import { adjacentId, slideIds, slideSource, slideWindow, swipeDirection, type SlideGesture } from "./slideNavigation";
 
@@ -39,8 +40,11 @@ function SlideViewer({itemId, children, source}: {
   const ids = [...labels.keys()];
   const oldIds = slideIds(location.state?.librarySlideIds);
   const index = ids.indexOf(itemId);
-  const prev = adjacentId(ids, itemId, -1, oldIds);
-  const next = adjacentId(ids, itemId, 1, oldIds);
+  const resumeWindow = index >= 0 ? slideWindow(ids, itemId).join(",") : "";
+  const canRemember = source.type === "collection" || !source.filters.memorized;
+  const locatingResume = location.state?.librarySlideResume === true && index < 0 && query.hasNextPage;
+  const prev = locatingResume ? undefined : adjacentId(ids, itemId, -1, oldIds);
+  const next = locatingResume ? undefined : adjacentId(ids, itemId, 1, oldIds);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
   const [jumpOpen, setJumpOpen] = useState(false);
   const jumpId = useId();
@@ -51,6 +55,10 @@ function SlideViewer({itemId, children, source}: {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  useEffect(() => {
+    if (canRemember && resumeWindow)
+      saveSlideResume({ userId, workspaceId }, itemId, source.returnTo, resumeWindow.split(","));
+  }, [canRemember, resumeWindow, userId, workspaceId, itemId, source.returnTo]);
   // Preload only the next visible detail, not the whole library. Previous
   // cards are already in the query cache after a swipe.
   useEffect(() => {
@@ -81,6 +89,39 @@ function SlideViewer({itemId, children, source}: {
     setJumpOpen(false);
     open(id, target > index ? 1 : -1, ids);
   }
+  async function nextPage() {
+    if (source.type === "items") {
+      const result = await itemsQuery.fetchNextPage();
+      if (result.isError) throw new Error("Load page failed");
+      return { sequence: [...new Set((result.data?.pages.flat() ?? []).map(item => item.id))], more: !!result.hasNextPage };
+    }
+    const result = await collectionQuery.fetchNextPage();
+    if (result.isError) throw new Error("Load page failed");
+    return { sequence: [...new Set((result.data?.pages.flatMap(page => page.items) ?? []).map(item => item.id))], more: !!result.hasNextPage };
+  }
+  // After a full reload only the first result page is cached. Find a saved
+  // item farther down in small, explicit batches, instead of fetching everything.
+  async function locateCurrent() {
+    if (running.current || !mounted.current || index >= 0 || !query.hasNextPage) return;
+    running.current = true;
+    setBusy(true);
+    setNotice("");
+    try {
+      let more: boolean = true;
+      for (let attempt = 0; attempt < 8 && more; attempt++) {
+        if (!mounted.current) return;
+        const page = await nextPage();
+        if (!mounted.current) return;
+        if (page.sequence.includes(itemId)) return;
+        more = page.more;
+      }
+      if (mounted.current) setNotice(more ? "Chưa tìm thấy vị trí ở các trang vừa tải. Nhấn tìm tiếp." : "Mục này không còn trong bộ lọc hiện tại.");
+    } catch {
+      if (mounted.current) setNotice("Chưa tìm được vị trí. Hãy kiểm tra kết nối và thử lại.");
+    } finally {
+      if (mounted.current) { running.current = false; setBusy(false); }
+    }
+  }
   async function move(step: -1 | 1) {
     if (running.current || !mounted.current) return;
     const neighbor = step === 1 ? next : prev;
@@ -101,17 +142,9 @@ function SlideViewer({itemId, children, source}: {
       let more: boolean = true, sequence = ids;
       for (let attempt = 0; attempt < 8 && more; attempt++) {
         if (!mounted.current) return;
-        if (source.type === "items") {
-          const result = await itemsQuery.fetchNextPage();
-          if (result.isError) throw new Error("Load page failed");
-          sequence = [...new Set((result.data?.pages.flat() ?? []).map(item => item.id))];
-          more = !!result.hasNextPage;
-        } else {
-          const result = await collectionQuery.fetchNextPage();
-          if (result.isError) throw new Error("Load page failed");
-          sequence = [...new Set((result.data?.pages.flatMap(page => page.items) ?? []).map(item => item.id))];
-          more = !!result.hasNextPage;
-        }
+        const page = await nextPage();
+        sequence = page.sequence;
+        more = page.more;
         if (!mounted.current) return;
         const target = adjacentId(sequence, itemId, 1, oldIds);
         if (target) { open(target, 1, sequence); return; }
@@ -165,11 +198,13 @@ function SlideViewer({itemId, children, source}: {
         ) : <>
           <strong>{index + 1} / {ids.length}{query.hasNextPage ? "+" : ""}</strong>
           <small>Vuốt trái / phải</small>
-        </> : <small>{query.isError ? "Chưa tải được danh sách" : "Ngoài bộ lọc hiện tại"}</small>}
+        </> : <small>{query.isError ? "Chưa tải được danh sách" : query.hasNextPage ? "Chưa tải đến vị trí này" : "Ngoài bộ lọc hiện tại"}</small>}
       </div>
       <button type="button" onClick={() => void move(1)} aria-label="Mục tiếp theo" disabled={busy || (!next && (!query.hasNextPage || index < 0))}>
         <span>{busy ? "Đang tải" : "Tiếp"}</span><ChevronRight size={21} aria-hidden="true" />
       </button>
+      {index < 0 && query.hasNextPage && <button type="button" className="knowledge-slide-locate" disabled={busy}
+        onClick={() => void locateCurrent()}>{busy ? "Đang tìm…" : "Tìm vị trí trong danh sách"}</button>}
       {jumpOpen && index >= 0 && ids.length > 1 && <div className="knowledge-slide-jump-panel" id={jumpId}>
         <label>Đi đến mục
           <select aria-label="Đi đến mục" value={itemId} disabled={busy} onChange={event => jumpTo(event.target.value)}>

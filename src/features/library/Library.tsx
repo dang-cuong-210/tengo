@@ -21,11 +21,15 @@ import {
 } from "./LibraryUI";
 import { LibraryFilters, useLibraryMetadata } from "./LibraryFilters";
 import { readFilters } from "./filters";
+import { SlideResumeCard } from "./SlideResumeCard";
 export default function Library() {
   const scope = useLibraryContext(),
     { userId, workspaceId, language, timezone } = scope;
   const [params] = useSearchParams();
   const filters = readFilters(params);
+  const showResults = !!(filters.search || filters.kind || filters.tagIds.length ||
+    filters.collectionId || filters.missingClassification || filters.sort !== "newest" ||
+    filters.memorized || filters.favorite);
   return (
     <>
       <header className="library-heading">
@@ -91,15 +95,9 @@ export default function Library() {
           </Link>
         )}
       </div>
+      {!showResults && <SlideResumeCard key={userId + ":" + workspaceId} />}
       <LibraryFilters />
-      {filters.search ||
-      filters.kind ||
-      filters.tagIds.length ||
-      filters.collectionId ||
-      filters.missingClassification ||
-      filters.sort !== "newest" ||
-      filters.memorized ||
-      filters.favorite ? (
+      {showResults ? (
         <KnowledgeResults />
       ) : (
         <LibraryHome

@@ -2142,3 +2142,17 @@ code {
   .bulk-group-toolbar-actions button svg { width: 15px; height: 15px; }
   .bulk-selection-layout:has(.bulk-group-toolbar) .bulk-check { scroll-margin-top: 124px; }
 }
+
+/* One local reading-position shortcut, independent of study history. */
+.slide-resume-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; margin: 12px 0 18px; min-width: 0; }
+.slide-resume-info { display: flex; flex: 1 1 180px; align-items: center; gap: 10px; min-width: 0; }
+.slide-resume-info > svg { color: var(--primary); flex: none; }
+.slide-resume-info > div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.slide-resume-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.slide-resume-card [role="alert"] { flex: 1 0 100%; color: var(--error); }
+.knowledge-slide-nav .knowledge-slide-locate { grid-column: 1 / -1; }
+@media (max-width: 520px) {
+  .slide-resume-info { flex-basis: 100%; }
+  .slide-resume-actions { width: 100%; }
+  .slide-resume-actions > * { flex: 1; min-width: 0; }
+}
