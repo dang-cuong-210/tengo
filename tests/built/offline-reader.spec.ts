@@ -12,7 +12,7 @@ test("offline reader caches only its public assets and reads a local JSON file w
   try {
     await page.reload();
     await expect(page.getByRole("heading", {name:"Ôn ngoại tuyến",exact:true})).toBeVisible();
-    const document = {
+    const payload = {
       format:"tengo-knowledge-export", version:1,
       items:[
         {kind:"vocabulary",title:"<img src=x onerror=alert(1)>",meaning:"Văn bản",attributes:{reading:"test"}},
@@ -21,10 +21,10 @@ test("offline reader caches only its public assets and reads a local JSON file w
       ],
     };
     await page.getByLabel("Chọn bản sao thư viện JSON").setInputFiles({
-      name:"tengo-offline.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(document)),
+      name:"tengo-offline.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(payload)),
     });
     await expect(page.locator("#position")).toHaveText("1 / 2");
-    await expect(page.locator("#title")).toHaveText(document.items[0].title);
+    await expect(page.locator("#title")).toHaveText(payload.items[0].title);
     await expect(page.locator("#card img")).toHaveCount(0);
     await expect(page.locator("#answer")).toBeHidden();
     await page.getByRole("button", {name:"Hiện đáp án"}).click();
