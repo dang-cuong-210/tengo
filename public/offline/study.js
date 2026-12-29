@@ -1,7 +1,9 @@
 const $ = id => document.getElementById(id);
-const CACHE = "tengo-offline-reader-v2";
+const CACHE = "tengo-offline-reader-v3";
 const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js"];
 let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
+const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current";
+let storageReady = false, storageBusy = false, savedAvailable = false;
 
 async function cacheReady() {
   const registration = await navigator.serviceWorker.getRegistration();
@@ -63,6 +65,71 @@ function readCards(value) {
     return [{kind: item.kind, title, meaning, reading, terms}];
   });
 }
+function packForDevice() {
+  return {
+    format: "tengo-knowledge-export", version: 1,
+    items: allCards.map(({kind, title, meaning, reading}) => ({kind, title, meaning, attributes: {reading}})),
+  };
+}
+function openPackDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(PACK_DB, 1);
+    let blocked = false;
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(PACK_STORE)) request.result.createObjectStore(PACK_STORE);
+    };
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => { blocked = true; reject(new Error("Storage blocked")); };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked) { db.close(); return; }
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+  });
+}
+async function usePackStore(mode, operation) {
+  const db = await openPackDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(PACK_STORE, mode);
+      const request = operation(tx.objectStore(PACK_STORE));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onerror = () => reject(tx.error || request.error);
+      tx.onabort = () => reject(tx.error || new Error("Storage aborted"));
+    });
+  } finally { db.close(); }
+}
+function renderStorageButtons() {
+  $("save-local").hidden = !allCards.length;
+  $("save-local").disabled = !storageReady || storageBusy || !allCards.length;
+  $("open-local").disabled = !storageReady || storageBusy || !savedAvailable;
+  $("delete-local").disabled = !storageReady || storageBusy || !savedAvailable;
+  $("save-local").textContent = savedAvailable ? "Lưu / thay bộ đã lưu" : "Lưu toàn bộ bộ ôn hiện tại";
+}
+async function inspectStoredPack() {
+  if (!("indexedDB" in globalThis)) {
+    $("storage-status").textContent = "Trình duyệt không hỗ trợ lưu bộ ôn. Vẫn có thể mở tệp JSON.";
+    return;
+  }
+  storageBusy = true;
+  renderStorageButtons();
+  try {
+    savedAvailable = (await usePackStore("readonly", store => store.count(PACK_KEY))) > 0;
+    storageReady = true;
+    $("storage-status").textContent = savedAvailable ? "Có một bộ ôn đã lưu trên thiết bị." : "Chưa có bộ ôn đã lưu.";
+  } catch {
+    $("storage-status").textContent = "Không thể truy cập bộ nhớ trình duyệt. Vẫn có thể mở tệp JSON.";
+  } finally { storageBusy = false; renderStorageButtons(); }
+}
+async function runStorage(action) {
+  if (!storageReady || storageBusy) return;
+  storageBusy = true;
+  renderStorageButtons();
+  try { await action(); }
+  catch { $("storage-status").textContent = "Không thực hiện được. Hãy giữ tệp JSON và thử lại."; }
+  finally { storageBusy = false; renderStorageButtons(); }
+}
 function render() {
   const card = cards[index];
   const reverse = $("direction").value === "reverse";
@@ -81,6 +148,7 @@ function render() {
   $("reveal").setAttribute("aria-expanded", String(revealed));
   $("prev").disabled = index <= 0;
   $("next").disabled = index >= cards.length - 1;
+  renderStorageButtons();
 }
 function move(step) {
   const next = index + step;
@@ -141,6 +209,45 @@ $("pack").addEventListener("change", async event => {
     $("pack").value = "";
   }
 });
+$("save-local").addEventListener("click", () => {
+  if (!allCards.length) return;
+  void runStorage(async () => {
+    const pack = packForDevice();
+    await usePackStore("readwrite", store => store.put(pack, PACK_KEY));
+    savedAvailable = true;
+    $("storage-status").textContent = "Đã lưu " + pack.items.length + " thẻ trên thiết bị.";
+  });
+});
+$("open-local").addEventListener("click", () => {
+  if (!savedAvailable) return;
+  void runStorage(async () => {
+    const token = ++readToken;
+    const pack = await usePackStore("readonly", store => store.get(PACK_KEY));
+    if (!pack) {
+      savedAvailable = false;
+      $("storage-status").textContent = "Bộ ôn không còn trên thiết bị. Hãy chọn tệp JSON.";
+      return;
+    }
+    if (token !== readToken) return;
+    const next = readCards(pack);
+    if (!next.length) throw new Error("Empty pack");
+    allCards = next; cards = []; index = 0; revealed = false; resetFilters();
+    $("pack").value = "";
+    $("error").hidden = true;
+    $("error").textContent = "";
+    $("file-status").textContent = allCards.length + " thẻ từ bộ đã lưu.";
+    $("storage-status").textContent = "Đã mở bộ ôn trên thiết bị.";
+    applyFilters();
+  });
+});
+$("delete-local").addEventListener("click", () => {
+  if (!savedAvailable) return;
+  void runStorage(async () => {
+    await usePackStore("readwrite", store => store.delete(PACK_KEY));
+    savedAvailable = false;
+    $("storage-status").textContent = "Đã xóa bộ ôn đã lưu trên thiết bị. Tệp JSON gốc không thay đổi.";
+  });
+});
 $("clear").addEventListener("click", clearPack);
 $("search").addEventListener("input", applyFilters);
 $("kind").addEventListener("change", applyFilters);
@@ -165,3 +272,4 @@ $("card").addEventListener("touchend", event => {
 }, {passive:true});
 window.addEventListener("pagehide", clearPack);
 void inspectCache();
+void inspectStoredPack();

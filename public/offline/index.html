@@ -16,7 +16,7 @@
     <section class="panel stack" aria-label="Chuẩn bị ngoại tuyến">
       <button type="button" id="prepare">Chuẩn bị trang ngoại tuyến</button>
       <p id="offline-status" role="status">Chuẩn bị khi có mạng, rồi lưu đường dẫn này để mở lại.</p>
-      <p class="muted">Trang chỉ lưu giao diện. Tệp kiến thức được đọc ngay trong tab này, không gửi lên máy chủ.</p>
+      <p class="muted">Giao diện được lưu ngoại tuyến. Thẻ chỉ lưu trên thiết bị nếu bạn chủ động chọn lưu.</p>
     </section>
     <section class="panel stack" aria-label="Bộ ôn">
       <label for="pack">Chọn bản sao thư viện JSON</label>
@@ -44,6 +44,14 @@
       </div>
       <button type="button" id="clear" class="secondary" hidden>Đóng bộ ôn</button>
     </section>
+    <section class="panel stack" aria-label="Bộ ôn đã lưu trên thiết bị">
+      <h2 class="section-title">Bộ ôn trên thiết bị</h2>
+      <p id="storage-status" role="status">Đang kiểm tra bộ ôn đã lưu…</p>
+      <button type="button" id="open-local" disabled>Mở bộ đã lưu</button>
+      <button type="button" id="save-local" class="secondary" hidden disabled>Lưu toàn bộ bộ ôn hiện tại</button>
+      <button type="button" id="delete-local" class="secondary" disabled>Xóa bộ đã lưu</button>
+      <small class="muted">Chỉ lưu từ, nghĩa và cách đọc trên trình duyệt này, không gắn với tài khoản, không đồng bộ và không mã hóa riêng. Người khác dùng cùng trình duyệt có thể mở; không lưu trên máy dùng chung. iOS có thể dọn dữ liệu, hãy giữ tệp JSON gốc.</small>
+    </section>
     <section id="reader" class="panel stack" aria-label="Thẻ ngoại tuyến" hidden>
       <p class="position" id="position" aria-live="polite"></p>
       <div id="card" class="flashcard" aria-live="polite">
@@ -57,7 +65,7 @@
       </div>
       <small class="muted">Vuốt ngang để chuyển thẻ. Không cập nhật tiến độ FSRS.</small>
     </section>
-    <footer>Đóng tab hoặc đóng bộ ôn để xóa dữ liệu khỏi phiên đọc. Tệp gốc vẫn nằm trên thiết bị.</footer>
+    <footer>Đóng bộ ôn chỉ xóa phiên đọc. Muốn bỏ bản đã lưu, bấm Xóa bộ đã lưu. Tệp JSON gốc không bị thay đổi.</footer>
   </main>
 </body>
 </html>
