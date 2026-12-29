@@ -71,7 +71,11 @@ async function historyFixture(page: Page, broken = false) {
 // during layout/font loading. Scroll the actual tap target into the usable
 // area and assert it is not underneath the bar before clicking it.
 async function tapExportButton(page: Page, name: string) {
-  const button = page.getByRole("button", {name, exact: true});
+  // React may keep the previous lazy route rendered while the next chunk loads.
+  // Both export screens have a "Chuẩn bị tệp" button; never click the old one.
+  const region = page.getByRole("region", {name: "Sao lưu lịch sử học", exact: true});
+  await expect(page.getByRole("heading", {name: "Sao lưu lịch sử học", exact: true})).toBeVisible();
+  const button = region.getByRole("button", {name, exact: true});
   await expect(button).toBeVisible();
   await page.evaluate(async () => { await document.fonts.ready; });
   await button.evaluate(element => element.scrollIntoView({block:"center",inline:"nearest"}));
@@ -90,8 +94,10 @@ test("backups preserve FSRS history and scope without account IDs or writes", as
   const {fixture, requests, card, session, answer, log} = await historyFixture(page);
   await page.goto("/library/export");
   await page.getByRole("link", {name:"Sao lưu lịch sử học FSRS"}).click();
+  await expect(page).toHaveURL(/\/library\/history-export$/);
+  await expect(page.getByRole("region", {name:"Thiết lập xuất thư viện"})).toHaveCount(0);
   await tapExportButton(page, "Chuẩn bị tệp");
-  await expect(page.locator(".knowledge-export").getByRole("status")).toContainText("Bản sao đã sẵn sàng");
+  await expect(page.getByRole("region", {name:"Sao lưu lịch sử học", exact:true}).getByRole("status")).toContainText("Bản sao đã sẵn sàng");
   const downloading = page.waitForEvent("download");
   await tapExportButton(page, "Tải tệp JSON");
   const download = await downloading;
