@@ -1,6 +1,6 @@
 import { SpeechSettings } from "../speech/SpeechSettings";
 import { Link } from "react-router-dom";
-import { Languages, UserRound, ArrowUpRight, Download, FileUp } from "lucide-react";
+import { Languages, UserRound, ArrowUpRight, Download, FileUp, SlidersHorizontal } from "lucide-react";
 import { Form } from "../../components/ui/Form";
 import { useWorkspace, useWorkspaceAction } from "../../hooks/useWorkspace";
 import { workspaceService } from "../../services/workspace";
@@ -21,6 +21,7 @@ export function SettingsPage() {
   const { session } = useAuth();
   const language = data?.languages.find(item => item.id === data.settings.active_language_id && !item.is_archived);
   const scope = session && language ? {userId: session.user.id, workspaceId: language.id} : null;
+  const retention = data?.goals.find(goal => goal.language_id === language?.id)?.desired_retention;
   const timezone = data?.settings.timezone ?? "UTC";
   const theme = useWorkspaceAction(workspaceService.theme);
   return (
@@ -82,13 +83,25 @@ export function SettingsPage() {
             <FileUp size={20} /> Khôi phục lịch sử FSRS <ArrowUpRight size={18} />
           </Link>
         </section>
+        <section className="card stack" aria-labelledby="settings-fsrs-heading">
+          <h2 id="settings-fsrs-heading">Tùy chỉnh FSRS</h2>
+          {language && retention !== undefined ? <>
+            <p className="muted">{language.name} · Mục tiêu ghi nhớ</p>
+            <strong>{new Intl.NumberFormat("vi-VN", {style: "percent", maximumFractionDigits: 2}).format(retention)}</strong>
+            <Link className="settings-link" to={"/settings/languages?edit=" + encodeURIComponent(language.id)}>
+              <SlidersHorizontal size={20} /> Điều chỉnh mức ghi nhớ <ArrowUpRight size={18} />
+            </Link>
+          </> : <Link className="settings-link" to="/settings/languages">
+            <Languages size={20} /> Chọn ngôn ngữ <ArrowUpRight size={18} />
+          </Link>}
+        </section>
         <SpeechSettings
           languages={data?.languages ?? []}
           activeId={data?.settings.active_language_id}
         />
         <section className="card stack">
           <h2>Sắp ra mắt</h2>
-          {["Tùy chỉnh FSRS", "AI Tutor", "Thông báo"].map(
+          {["AI Tutor", "Thông báo"].map(
             (s) => (
               <div className="future-row" key={s}>
                 <span>{s}</span>

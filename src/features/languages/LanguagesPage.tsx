@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowUp,
@@ -16,21 +15,20 @@ export function LanguagesPage() {
   const { data } = useWorkspace();
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const [editor, setEditor] = useState<string | null>(null);
+  const editor = params.get("edit");
   const adding = params.get("add") === "1";
   function changeEditor(next: string | null) {
-    setEditor(next === "new" ? null : next);
-    if (next === "new" || params.has("add")) {
-      setParams(
-        (previous) => {
-          const updated = new URLSearchParams(previous);
-          if (next === "new") updated.set("add", "1");
-          else updated.delete("add");
-          return updated;
-        },
-        { replace: true },
-      );
-    }
+    setParams(
+      (previous) => {
+        const updated = new URLSearchParams(previous);
+        updated.delete("add");
+        updated.delete("edit");
+        if (next === "new") updated.set("add", "1");
+        else if (next) updated.set("edit", next);
+        return updated;
+      },
+      { replace: true },
+    );
   }
   const archive = useWorkspaceAction(
     ({ id, value }: { id: string; value: boolean }) =>

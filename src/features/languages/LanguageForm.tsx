@@ -45,10 +45,11 @@ export function GoalFields({ goals = defaultGoals }: { goals?: GoalInput }) {
     </div>
   );
 }
-export function parseGoals(data: FormData): GoalInput {
+export function parseGoals(data: FormData, fallbackRetention = defaultGoals.desired_retention): GoalInput {
+  const percent = data.get("desired_retention_percent");
   return goalsSchema.parse({
     ...Object.fromEntries(data),
-    desired_retention: 0.9,
+    desired_retention: percent === null ? fallbackRetention : Number(percent) / 100,
   });
 }
 export function LanguageForm({
@@ -63,10 +64,7 @@ export function LanguageForm({
   return (
     <Form
       onSubmit={(data) =>
-        onSave(languageSchema.parse(Object.fromEntries(data)), {
-          ...parseGoals(data),
-          desired_retention: goals?.desired_retention ?? 0.9,
-        })
+        onSave(languageSchema.parse(Object.fromEntries(data)), parseGoals(data, goals?.desired_retention))
       }
     >
       <p className="muted">
@@ -94,6 +92,17 @@ export function LanguageForm({
       </div>
       <h3>Mục tiêu mỗi ngày</h3>
       <GoalFields goals={goals} />
+      <h3>Ôn tập FSRS</h3>
+      <label>
+        Mục tiêu ghi nhớ FSRS (%)
+        <input name="desired_retention_percent" type="number" min={70} max={99}
+          step="any" inputMode="decimal" required
+          defaultValue={Number(((goals?.desired_retention ?? defaultGoals.desired_retention) * 100).toFixed(8))}
+          aria-describedby="fsrs-retention-hint" />
+      </label>
+      <p id="fsrs-retention-hint" className="muted">
+        Mặc định 90%. Mức cao hơn thường làm tăng số lượt ôn. Thay đổi chỉ áp dụng khi ôn các thẻ tiếp theo, không đặt lại tiến độ hoặc lịch ôn hiện có.
+      </p>
     </Form>
   );
 }
