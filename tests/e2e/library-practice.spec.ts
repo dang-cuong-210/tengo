@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { organizationFixture } from "./organizationFixture";
 import { jaId, enId, uid } from "./fixture";
 
@@ -458,4 +459,59 @@ test("pinned groups stay first across reload, filters and the bulk-add picker", 
   await page.reload();
   await expect(rows.first()).toContainText("Nhóm N2");
   await expect(a.getByText("Đã luyện hết", { exact: true })).toBeVisible();
+});
+
+test("group backups restore missing groups, pin state and progress without replacing existing groups", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const state = await organizationFixture(page);
+  const [first, second] = state.tables.knowledge_items;
+  const groupA = { selection: { userId: uid, workspaceId: jaId, groupId: crypto.randomUUID(), ids: [first.id] },
+    name: "Nhóm cần sao lưu", category: "N1", pinnedAt: 1000, createdAt: 1000 };
+  const groupB = { selection: { userId: uid, workspaceId: jaId, groupId: crypto.randomUUID(), ids: [second.id] },
+    name: "Nhóm cũ", createdAt: 2000 };
+  await page.goto("/practice");
+  await page.evaluate(({ a, b }) => {
+    localStorage.setItem("tengo.saved-groups.v1:" + a.selection.userId + ":" + a.selection.workspaceId, JSON.stringify([a,b]));
+    const { userId, workspaceId, groupId, ids } = a.selection;
+    localStorage.setItem("tengo.library-group.v1:" + userId + ":" + workspaceId + ":" + groupId,
+      JSON.stringify({ userId, workspaceId, groupId, completed: ids }));
+  }, { a: groupA, b: groupB });
+  await page.reload();
+  const saved = page.getByRole("region", { name: "Nhóm đang luyện" });
+  const open = saved.getByRole("button", { name: "Sao lưu và khôi phục nhóm", exact: true });
+  await open.click();
+  const panel = saved.getByRole("region", { name: "Sao lưu và khôi phục nhóm" });
+  const download = page.waitForEvent("download");
+  await panel.getByRole("button", { name: "Xuất bản sao nhóm" }).click();
+  const file = await download;
+  const bytes = await readFile(await file.path());
+  const backup = JSON.parse(bytes.toString("utf8"));
+  expect(backup).toMatchObject({ format: "tengo-practice-groups", version: 1, userId: uid, workspaceId: jaId });
+  expect(backup.groups).toHaveLength(2);
+  expect(backup.groups[0]).toMatchObject({ name: groupA.name, ids: [first.id], completed: [first.id], pinnedAt: 1000 });
+  expect(bytes.toString("utf8")).not.toContain(String(first.title));
+  // Simulate another device with an existing, newer group of the same identity.
+  await page.evaluate(({ a, b }) => {
+    localStorage.setItem("tengo.saved-groups.v1:" + a.selection.userId + ":" + a.selection.workspaceId,
+      JSON.stringify([{ ...b, name: "Tên trên máy mới" }]));
+    localStorage.removeItem("tengo.library-group.v1:" + a.selection.userId + ":" + a.selection.workspaceId + ":" + a.selection.groupId);
+  }, { a: groupA, b: groupB });
+  await page.reload();
+  await open.click();
+  const upload = panel.getByLabel("Chọn tệp sao lưu nhóm");
+  await upload.setInputFiles({ name: "wrong-scope.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...backup, workspaceId: enId })) });
+  await expect(panel.getByRole("alert")).toContainText("Tệp thuộc tài khoản hoặc ngôn ngữ khác");
+  await upload.setInputFiles({ name: "groups.json", mimeType: "application/json", buffer: bytes });
+  await expect(panel.getByText("Có thể khôi phục 1 nhóm")).toBeVisible();
+  await expect(panel.getByText("Bỏ qua 1 nhóm đã tồn tại.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await panel.getByRole("button", { name: "Xác nhận khôi phục" }).click();
+  await expect(panel.getByRole("status")).toContainText("Đã khôi phục 1 nhóm");
+  await expect(saved.getByText("Tên trên máy mới", { exact: true })).toBeVisible();
+  const restored = saved.locator(".saved-group-row").filter({ hasText: groupA.name });
+  await expect(restored.getByRole("button", { name: "Bỏ ghim nhóm" })).toBeVisible();
+  await expect(restored.getByText("Đã luyện hết", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(restored.getByText("Đã luyện hết", { exact: true })).toBeVisible();
+  expect(state.requests.every(req => ["GET","HEAD"].includes(req.method))).toBe(true);
 });

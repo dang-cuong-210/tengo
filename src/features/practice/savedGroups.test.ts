@@ -1,4 +1,6 @@
 import { test, expect } from "vitest";
+import type { Language } from "../../types/domain";
+import { makeGroupBackup, parseGroupBackup, planGroupRestore, restoreGroupBackup } from "./groupBackup";
 import { readSavedGroups, findSavedGroup, saveGroupSelection, removeSavedGroup, savedGroupLimit, groupNameLimit, groupCategoryLimit, groupSearchKey, savedGroupName, updateSavedGroupMetadata, setSavedGroupPinned } from "./savedGroups";
 import { groupPracticePath } from "./librarySelection";
 import { readGroupProgress, recordGroupProgress, resetGroupProgress, editGroupMembers } from "./groupProgress";
@@ -137,5 +139,44 @@ test("pinning is persistent, scoped and preserves membership, progress and metad
   expect(findSavedGroup(userId, workspaceId, groupId)?.pinnedAt).toBeUndefined();
   expect(readGroupProgress(selection).completed).toEqual([itemA]);
   resetGroupProgress(selection);
+  localStorage.removeItem(key);
+});
+
+test("group backups restore missing groups with retained progress without overwriting current groups", () => {
+  localStorage.removeItem(key);
+  resetGroupProgress(selection);
+  const language = { id: workspaceId, user_id: userId } as Language;
+  const secondGroupId = crypto.randomUUID();
+  const secondSelection = { ...selection, groupId: secondGroupId, ids: [itemB] };
+  expect(saveGroupSelection(selection)).toBe("saved");
+  expect(saveGroupSelection(secondSelection)).toBe("saved");
+  updateSavedGroupMetadata(userId, workspaceId, groupId, { name: "Nhóm sao lưu", category: "N1" });
+  setSavedGroupPinned(userId, workspaceId, groupId, true);
+  recordGroupProgress(selection, [itemA, itemB]);
+  const original = makeGroupBackup(language);
+  const text = JSON.stringify(original);
+  expect(parseGroupBackup(text, language)).toEqual(original);
+  expect(() => parseGroupBackup(text, { id: other, user_id: userId })).toThrow("scope");
+  expect(() => parseGroupBackup("not JSON", language)).toThrow("format");
+  expect(() => parseGroupBackup(JSON.stringify({ ...original, groups: [
+    { ...original.groups[0], completed: [other] },
+  ] }), language)).toThrow("format");
+  expect(removeSavedGroup(userId, workspaceId, groupId).saved).toBe(true);
+  resetGroupProgress(selection);
+  updateSavedGroupMetadata(userId, workspaceId, secondGroupId, { name: "Tên hiện tại", category: "" });
+  const plan = planGroupRestore(original, readSavedGroups(userId, workspaceId).groups, new Set([itemA]));
+  expect(plan.existing).toBe(1);
+  expect(plan.unavailable).toBe(1);
+  expect(plan.groups[0].ids).toEqual([itemA]);
+  expect(plan.groups[0].completed).toEqual([itemA]);
+  expect(restoreGroupBackup(language, plan).saved).toBe(true);
+  expect(findSavedGroup(userId, workspaceId, groupId)?.name).toBe("Nhóm sao lưu");
+  expect(findSavedGroup(userId, workspaceId, groupId)?.pinnedAt).toBeDefined();
+  expect(findSavedGroup(userId, workspaceId, secondGroupId)?.name).toBe("Tên hiện tại");
+  expect(readGroupProgress(selection).completed).toEqual([itemA]);
+  expect(() => restoreGroupBackup(language, plan)).toThrow("changed");
+  expect(planGroupRestore(original, readSavedGroups(userId, workspaceId).groups, new Set([itemA])).groups).toHaveLength(0);
+  resetGroupProgress(selection);
+  resetGroupProgress(secondSelection);
   localStorage.removeItem(key);
 });

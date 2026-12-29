@@ -422,3 +422,12 @@
 .saved-group-pin { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
 .saved-group-pin[aria-pressed="true"], .saved-group-pin-filter[aria-pressed="true"], .saved-group-pin-detail[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
 .saved-group-pin-filter { min-height: 44px; justify-content: center; }
+
+.group-backup-wrap, .group-backup-panel, .group-backup-preview { display: grid; gap: 10px; min-width: 0; }
+.group-backup-wrap > button, .group-backup-panel button { min-height: 44px; white-space: normal; justify-content: center; }
+.group-backup-panel { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.group-backup-file { display: grid; gap: 6px; min-width: 0; }
+.group-backup-file input { width: 100%; max-width: 100%; min-width: 0; }
+.group-backup-filename, .group-backup-preview li { overflow-wrap: anywhere; }
+.group-backup-preview ul { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.group-backup-preview { border-top: 1px solid var(--border); padding-top: 10px; }

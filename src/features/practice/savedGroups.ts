@@ -165,3 +165,19 @@ export function setSavedGroupPinned(userId: string, workspaceId: string, groupId
     return { ...previous, saved: false };
   }
 }
+
+/** Append a validated batch without replacing any local group. */
+export function appendSavedGroupBatch(userId: string, workspaceId: string, additions: SavedGroup[]): ReadResult {
+  const previous = readSavedGroups(userId, workspaceId);
+  if (!previous.saved || additions.some(group => group.selection.userId !== userId ||
+      group.selection.workspaceId !== workspaceId)) return { ...previous, saved: false };
+  const parsed = groupsSchema.safeParse([...previous.groups, ...additions]);
+  if (!parsed.success) return { ...previous, saved: false };
+  if (!additions.length) return previous;
+  try {
+    localStorage.setItem(keyFor(userId, workspaceId), JSON.stringify(parsed.data));
+    return { groups: parsed.data.sort((a, b) => comparePinnedGroups(a, b) || b.createdAt - a.createdAt), saved: true };
+  } catch {
+    return { ...previous, saved: false };
+  }
+}

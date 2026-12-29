@@ -4,6 +4,7 @@ import { ArrowRight, Pencil, Pin } from "lucide-react";
 import type { Language } from "../../types/domain";
 import { groupPracticePath, type LibraryPracticeSelection } from "./librarySelection";
 import { readGroupProgress } from "./groupProgress";
+import { GroupBackupPanel } from "./GroupBackupPanel";
 import {
   findSavedGroup, readSavedGroups, removeSavedGroup, saveGroupSelection, savedGroupLimit,
   groupNameLimit, groupCategoryLimit, savedGroupName, groupSearchKey, updateSavedGroupMetadata,
@@ -160,6 +161,7 @@ export function SavedGroups({ language }: { language: Language }) {
       {expanded ? "Thu gọn" : `Xem tất cả ${matches.length} nhóm`}
     </button>}
     {groups.length > 0 && <small className="practice-hint">Danh sách và tiến độ nhóm chỉ lưu trên thiết bị này.</small>}
+    <GroupBackupPanel language={language} hasGroups={groups.length > 0} onRestored={updated => { setData({ groups: updated, saved: true }); clearFilters(); }} />
   </section>;
 }
 
