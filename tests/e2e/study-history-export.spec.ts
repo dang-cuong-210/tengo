@@ -120,6 +120,11 @@ test("backups preserve FSRS history and scope without account IDs or writes", as
     req.url.searchParams.get("language_id") === "eq." + jaId)).toBe(true);
   expect(fixture.requests.every(req => ["GET","HEAD"].includes(req.method))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto("/settings");
+  const backup = page.getByRole("region", {name: "Sao lưu dữ liệu"});
+  await expect(backup.locator("dd").nth(0)).toHaveText("Chưa ghi nhận");
+  await expect(backup.locator("dd").nth(1)).not.toHaveText("Chưa ghi nhận");
+  await expect(backup.getByRole("link", {name: "Khôi phục thư viện JSON"})).toHaveAttribute("href", "/library/restore");
 });
 test("inconsistent history never offers an incomplete backup", async ({page}) => {
   await historyFixture(page, true);

@@ -517,6 +517,9 @@ code {
 .settings-link svg:last-child {
   margin-left: auto;
 }
+.settings-backup-status { display: grid; gap: 8px; margin: 0; min-width: 0; }
+.settings-backup-status > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; }
+.settings-backup-status dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .future-row {
   display: flex;
   justify-content: space-between;

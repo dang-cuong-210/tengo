@@ -6,6 +6,7 @@ import { makeStudyHistoryJson } from "../../lib/validation/studyHistoryExport";
 import { loadStudyHistory } from "../../services/studyHistoryExport";
 import { useLibraryContext } from "./LibraryLayout";
 import { LibraryBack } from "./LibraryUI";
+import { recordBackupRequest } from "./backupRequest";
 
 export default function StudyHistoryExport() {
   const {userId, workspaceId, language, timezone} = useLibraryContext();
@@ -47,7 +48,10 @@ export default function StudyHistoryExport() {
       anchor.href = url;
       anchor.download = prepared.filename;
       document.body.append(anchor);
-      try { anchor.click(); } finally {
+      try {
+        anchor.click();
+        recordBackupRequest({userId, workspaceId}, "history");
+      } finally {
         anchor.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 30000);
       }

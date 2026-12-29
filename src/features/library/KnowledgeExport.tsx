@@ -12,8 +12,9 @@ import { useLibraryContext } from "./LibraryLayout";
 import { LibraryBack } from "./LibraryUI";
 import { categories } from "./catalog";
 import { readFilters } from "./filters";
+import { recordBackupRequest } from "./backupRequest";
 
-type Prepared = { filename: string; text: string; count: number; bytes: number; format: ExportFormat };
+type Prepared = { filename: string; text: string; count: number; bytes: number; format: ExportFormat; fullBackup: boolean };
 
 export default function KnowledgeExport() {
   const scope = useLibraryContext();
@@ -61,6 +62,7 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
       if (alive.current) setPrepared({
         text, count: items.length, bytes: new TextEncoder().encode(text).byteLength,
         filename: exportFilename(language.language_code, kind, format, date), format,
+        fullBackup: format === "json" && kind === "all" && status === "all" && !applyFilters,
       });
     } catch (cause) {
       if (alive.current) setError(
@@ -82,7 +84,10 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
       anchor.href = url;
       anchor.download = prepared.filename;
       document.body.append(anchor);
-      try { anchor.click(); } finally {
+      try {
+        anchor.click();
+        if (prepared.fullBackup) recordBackupRequest({ userId, workspaceId }, "knowledge");
+      } finally {
         anchor.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 30000);
       }

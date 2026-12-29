@@ -7,8 +7,21 @@ import { workspaceService } from "../../services/workspace";
 import { authService } from "../../services/auth";
 import type { Theme } from "../../types/domain";
 import { ErrorNotice } from "../../components/feedback/Feedback";
+import { useAuth } from "../../app/providers/AuthProvider";
+import { readBackupRequest } from "../library/backupRequest";
+function backupRequestLabel(value: string | undefined, timezone: string) {
+  if (!value) return "Chưa ghi nhận";
+  const options = {dateStyle: "short", timeStyle: "short", timeZone: timezone} as const;
+  try { return new Intl.DateTimeFormat("vi-VN", options).format(new Date(value)); }
+  catch { return new Intl.DateTimeFormat("vi-VN", {...options, timeZone: "UTC"}).format(new Date(value)) + " (UTC)"; }
+}
+
 export function SettingsPage() {
   const { data } = useWorkspace();
+  const { session } = useAuth();
+  const language = data?.languages.find(item => item.id === data.settings.active_language_id && !item.is_archived);
+  const scope = session && language ? {userId: session.user.id, workspaceId: language.id} : null;
+  const timezone = data?.settings.timezone ?? "UTC";
   const theme = useWorkspaceAction(workspaceService.theme);
   return (
     <>
@@ -46,13 +59,24 @@ export function SettingsPage() {
             <p className="muted">Cài đặt được đồng bộ với tài khoản.</p>
           </Form>
         </section>
-        <section className="card stack">
-          <h2>Sao lưu dữ liệu</h2>
+        <section className="card stack" aria-labelledby="settings-backup-heading">
+          <h2 id="settings-backup-heading">Sao lưu dữ liệu</h2>
+          {scope && language ? <>
+            <p className="muted">{language.name} · Lần yêu cầu tải gần nhất</p>
+            <dl className="settings-backup-status">
+              <div><dt>Thư viện JSON đầy đủ</dt><dd>{backupRequestLabel(readBackupRequest(scope, "knowledge"), timezone)}</dd></div>
+              <div><dt>Lịch sử học FSRS</dt><dd>{backupRequestLabel(readBackupRequest(scope, "history"), timezone)}</dd></div>
+            </dl>
+            <small className="muted">Chỉ ghi nhận thao tác tải trên trình duyệt này, không xác nhận tệp đã được lưu. Hãy giữ cả hai tệp JSON ở nơi an toàn.</small>
+          </> : <p className="muted">Chọn ngôn ngữ cần sao lưu.</p>}
           <Link className="settings-link" to="/library/export">
             <Download size={20} /> Xuất thư viện <ArrowUpRight size={18} />
           </Link>
           <Link className="settings-link" to="/library/history-export">
             <Download size={20} /> Sao lưu lịch sử học <ArrowUpRight size={18} />
+          </Link>
+          <Link className="settings-link" to="/library/restore">
+            <FileUp size={20} /> Khôi phục thư viện JSON <ArrowUpRight size={18} />
           </Link>
           <Link className="settings-link" to="/library/history-restore">
             <FileUp size={20} /> Khôi phục lịch sử FSRS <ArrowUpRight size={18} />
