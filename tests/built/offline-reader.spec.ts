@@ -6,8 +6,8 @@ test("offline reader caches only its public assets and reads a local JSON file w
   await page.getByRole("button", {name:"Chuẩn bị trang ngoại tuyến"}).click();
   await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v3")).keys()).map(req => new URL(req.url).pathname).sort());
-  expect(keys).toEqual(["/offline/index.html","/offline/study.js","/offline/style.css"]);
+  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v4")).keys()).map(req => new URL(req.url).pathname).sort());
+  expect(keys).toEqual(["/offline/index.html","/offline/pack-store.js","/offline/study.js","/offline/style.css"]);
   await context.setOffline(true);
   try {
     await page.reload();
@@ -94,5 +94,48 @@ test("offline reader caches only its public assets and reads a local JSON file w
     await expect(page.locator("#reader")).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  } finally { await context.setOffline(false); }
+});
+
+test("prepare a minimal review pack from an online page, then open it offline without a file", async ({page, context}) => {
+  // This page is deliberately outside the worker's /offline/ scope, as Library Export is.
+  await page.route("**/offline-direct-test", route => route.fulfill({
+    contentType:"text/html", body:"<!doctype html><title>Online export</title>",
+  }));
+  await page.goto("/offline-direct-test");
+  const result = await page.evaluate(async () => {
+    const path = "/offline/pack-store.js";
+    const offline = await import(path);
+    const text = JSON.stringify({
+      format:"tengo-knowledge-export",version:1,
+      items:[
+        {kind:"vocabulary",title:"大切",meaning:"Quan trọng",notes:"must not be persisted",attributes:{reading:"たいせつ",examples:[{text:"example"}]}},
+        {kind:"note",title:"Private note",meaning:"must not be persisted"},
+      ],
+    });
+    const count = await offline.savePreparedPack(text);
+    const before = await offline.loadSavedPack();
+    let rejected = false;
+    try { await offline.savePreparedPack(JSON.stringify({format:"tengo-knowledge-export",version:1,items:[]})); }
+    catch { rejected = true; }
+    const after = await offline.loadSavedPack();
+    await offline.prepareReader();
+    return {count, before, after, rejected, ready:await offline.cacheReady(), controlled:!!navigator.serviceWorker.controller};
+  });
+  expect(result).toEqual({count:1,
+    before:{format:"tengo-knowledge-export",version:1,items:[{kind:"vocabulary",title:"大切",meaning:"Quan trọng",attributes:{reading:"たいせつ"}}]},
+    after:{format:"tengo-knowledge-export",version:1,items:[{kind:"vocabulary",title:"大切",meaning:"Quan trọng",attributes:{reading:"たいせつ"}}]},
+    rejected:true,ready:true,controlled:false,
+  });
+  await context.setOffline(true);
+  try {
+    await page.goto("/offline/index.html");
+    await expect(page.locator("#storage-status")).toHaveText("Có một bộ ôn đã lưu trên thiết bị.");
+    await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
+    await expect(page.locator("#title")).toHaveText("大切");
+    await expect(page.locator("#position")).toHaveText("1 / 1");
+    await page.getByRole("button",{name:"Hiện đáp án"}).click();
+    await expect(page.locator("#meaning")).toHaveText("Quan trọng");
+    await expect(page.locator("#reading")).toHaveText("たいせつ");
   } finally { await context.setOffline(false); }
 });

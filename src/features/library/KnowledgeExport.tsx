@@ -14,6 +14,11 @@ import { categories } from "./catalog";
 import { readFilters } from "./filters";
 import { recordBackupRequest } from "./backupRequest";
 
+type OfflinePackModule = {
+  savePreparedPack: (text: string) => Promise<number>;
+  prepareReader: () => Promise<void>;
+};
+
 type Prepared = { filename: string; text: string; count: number; bytes: number; format: ExportFormat; fullBackup: boolean };
 
 export default function KnowledgeExport() {
@@ -33,17 +38,20 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
   );
   const [applyFilters, setApplyFilters] = useState(hasFilters);
   const [pending, setPending] = useState(false);
+  const [offlineSaving, setOfflineSaving] = useState(false);
+  const [offlineMessage, setOfflineMessage] = useState("");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [error, setError] = useState("");
   const alive = useRef(true);
   const running = useRef(false);
+  const offlineRunning = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
-  function clear() { setPrepared(null); setError(""); }
+  function clear() { setPrepared(null); setError(""); setOfflineMessage(""); }
   async function prepare() {
-    if (running.current || (format === "csv" && kind === "all")) return;
+    if (running.current || offlineRunning.current || (format === "csv" && kind === "all")) return;
     running.current = true;
     setPending(true);
     clear();
@@ -74,8 +82,35 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
       if (alive.current) setPending(false);
     }
   }
+  async function saveOffline() {
+    if (!prepared?.count || prepared.format !== "json" || running.current || offlineRunning.current) return;
+    offlineRunning.current = true;
+    setOfflineSaving(true);
+    setError("");
+    setOfflineMessage("");
+    try {
+      // Same-origin public module, shared with the offline reader. The module projects
+      // only learnable fields before a deliberate write; no full export is persisted.
+      const modulePath = "/offline/pack-store.js";
+      const offline = await import(/* @vite-ignore */ modulePath) as OfflinePackModule;
+      if (!alive.current) return;
+      const count = await offline.savePreparedPack(prepared.text);
+      if (alive.current) setOfflineMessage("Đã lưu " + count + " thẻ. Đang chuẩn bị trang ngoại tuyến…");
+      try {
+        await offline.prepareReader();
+        if (alive.current) setOfflineMessage("Đã lưu " + count + " thẻ. Trang ngoại tuyến đã sẵn sàng.");
+      } catch {
+        if (alive.current) setOfflineMessage("Đã lưu " + count + " thẻ, nhưng chưa chuẩn bị được giao diện. Mở trang ôn ngoại tuyến và chuẩn bị lại khi có mạng.");
+      }
+    } catch {
+      if (alive.current) setError("Không thể lưu bộ ôn ngoại tuyến. Kiểm tra bộ nhớ thiết bị và phạm vi kiến thức, hoặc tải tệp JSON.");
+    } finally {
+      offlineRunning.current = false;
+      if (alive.current) setOfflineSaving(false);
+    }
+  }
   function download() {
-    if (!prepared?.count || pending) return;
+    if (!prepared?.count || pending || offlineSaving) return;
     try {
       const url = URL.createObjectURL(new Blob([prepared.text], {
         type: prepared.format === "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8",
@@ -103,7 +138,7 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
       </div>
     </header>
     <section className="card knowledge-export" aria-label="Thiết lập xuất thư viện">
-      <fieldset disabled={pending} className="export-fields">
+      <fieldset disabled={pending || offlineSaving} className="export-fields">
         <label>Loại kiến thức
           <select value={kind} onChange={e => {
             const next = e.target.value as KnowledgeKind | "all";
@@ -135,7 +170,8 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
         {format === "json" ? <>
           <p>Giữ toàn bộ ví dụ, ghi chú, cấp độ, tags, chủ đề và trạng thái đã nhớ/yêu thích.</p>
           <p><Link to="/library/restore">Khôi phục bản sao JSON</Link> · <Link to="/library/history-export">Sao lưu lịch sử học FSRS</Link> riêng.</p>
-          <p>Sau khi lưu tệp JSON, <a href="/offline/index.html">mở trang ôn ngoại tuyến</a> để chuẩn bị giao diện, chọn tệp và tùy chọn lưu bộ ôn trên thiết bị. Lần sau có thể mở bộ đã lưu mà không phải chọn tệp lại.</p>
+          <p><a href="/offline/index.html">Mở trang ôn ngoại tuyến</a>. Có thể lưu bộ ôn ngay bên dưới sau khi chuẩn bị tệp JSON, không cần tải tệp xuống trước.</p>
+          <p>Lưu ngoại tuyến sẽ thay bộ ôn cũ trên trình duyệt này. Chỉ lưu từ, nghĩa và cách đọc; không gắn với tài khoản, không mã hóa riêng. Không dùng trên máy chung. Giữ JSON gốc để dự phòng.</p>
         </> : <>
           <p>CSV dùng cùng các cột với mẫu nhập Excel/CSV. Chỉ giữ ví dụ đầu tiên, không gồm phân loại hay trạng thái học. Ký tự có thể chạy công thức được thêm dấu nháy để bảo vệ khi mở Excel.</p>
           <p>Khi nhập lại, hãy chia thành tối đa 200 mục và 1 MB mỗi tệp.</p>
@@ -143,13 +179,17 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
         <p>Tối đa 3.000 mục và 10 MB mỗi lần. Không gồm thùng rác hay lịch sử ôn tập. Tránh chỉnh sửa thư viện trong lúc xuất.</p>
       </div>
       <div className="metadata-actions">
-        <button type="button" className="button primary" onClick={() => void prepare()} disabled={pending}>
+        <button type="button" className="button primary" onClick={() => void prepare()} disabled={pending || offlineSaving}>
           {pending ? "Đang chuẩn bị…" : "Chuẩn bị tệp"}
         </button>
-        {prepared && prepared.count > 0 && <button type="button" className="button" onClick={download} disabled={pending}>
+        {prepared && prepared.count > 0 && <button type="button" className="button" onClick={download} disabled={pending || offlineSaving}>
           <Download size={18} aria-hidden="true" /> Tải tệp
         </button>}
+        {prepared && prepared.count > 0 && prepared.format === "json" && <button type="button" className="button" onClick={() => void saveOffline()} disabled={pending || offlineSaving}>
+          {offlineSaving ? "Đang lưu ngoại tuyến…" : "Lưu / thay bộ ôn ngoại tuyến"}
+        </button>}
       </div>
+      {offlineMessage && <p role="status">{offlineMessage} {!offlineSaving && <a href="/offline/index.html">Mở trang ôn ngoại tuyến</a>}</p>}
       {error && <p role="alert" className="export-error">{error}</p>}
       <div role="status" aria-live="polite">
         {prepared && (prepared.count > 0 ? <>
