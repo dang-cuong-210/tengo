@@ -136,7 +136,7 @@ function SlideViewer({itemId, children, source}: {
     if (step) void move(step);
   }
 
-  return <>
+  return <div className="knowledge-slide-viewer">
     <nav className="knowledge-slide-nav" aria-label="Chuyển kiến thức">
       <button type="button" onClick={() => void move(-1)} aria-label="Mục trước" disabled={busy || !prev}>
         <ChevronLeft size={21} aria-hidden="true" /><span>Trước</span>
@@ -157,5 +157,5 @@ function SlideViewer({itemId, children, source}: {
       onTouchCancel={() => {gesture.current = null;}}>
       {children}
     </div>
-  </>;
+  </div>;
 }

@@ -2039,6 +2039,7 @@ code {
 }
 
 /* Swipeable read-only knowledge details; native vertical scrolling and zoom stay available. */
+.knowledge-slide-viewer { min-width: 0; }
 .knowledge-slide-nav {
   display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);
   gap: 8px; align-items: center; min-width: 0;
@@ -2054,6 +2055,24 @@ code {
 @keyframes tengo-slide-previous { from { opacity: .4; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) {
   .slide-enter-next, .slide-enter-previous { animation: none; }
+}
+/* Keep navigation reachable while reading long entries on phones, but not
+   over the unrelated sections below the swipe viewer or on very short screens. */
+@media (max-width: 767px) and (min-height: 400px) {
+  .knowledge-slide-nav {
+    position: sticky;
+    top: max(6px, env(safe-area-inset-top));
+    z-index: 12;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 8%);
+    margin-bottom: 8px;
+  }
+  .knowledge-slide-viewer .knowledge-swipe-area :is(a, button, h2, [tabindex]) {
+    scroll-margin-top: 88px;
+  }
 }
 @media (max-width: 360px) {
   .knowledge-slide-nav button { font-size: .8rem; gap: 2px; padding: 6px; }
