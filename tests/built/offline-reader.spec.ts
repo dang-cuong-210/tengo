@@ -53,8 +53,8 @@ test("offline reader caches only its public assets and reads a local JSON file w
     await page.getByRole("button", {name:"Hiện đáp án"}).click();
     await expect(page.locator("#meaning")).toHaveText("Trạng thái sau hành động");
     const search = page.getByLabel("Tìm thẻ", {exact:true});
-    const kind = page.getByLabel("Loại kiến thức", {exact:true});
-    const direction = page.getByLabel("Chiều ôn", {exact:true});
+    const kind = page.getByRole("combobox", {name:"Loại kiến thức",exact:true});
+    const direction = page.getByRole("combobox", {name:"Chiều ôn",exact:true});
     await search.fill("van ban");
     await expect(page.locator("#position")).toHaveText("1 / 1");
     await expect(page.locator("#title")).toHaveText(payload.items[0].title);
