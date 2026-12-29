@@ -96,6 +96,13 @@ export function SettingsPage() {
             <Languages size={20} /> Chọn ngôn ngữ <ArrowUpRight size={18} />
           </Link>}
         </section>
+        <section className="card stack" aria-labelledby="settings-offline-heading">
+          <h2 id="settings-offline-heading">Ôn ngoại tuyến</h2>
+          <p className="muted">Xuất thư viện JSON, chuẩn bị trang ôn khi có mạng và chọn tệp trên thiết bị. Không cập nhật lịch FSRS khi ngoại tuyến.</p>
+          <a className="settings-link" href="/offline/index.html">
+            <Download size={20} /> Mở trang ôn ngoại tuyến <ArrowUpRight size={18} />
+          </a>
+        </section>
         <ReminderSettings />
         <SpeechSettings
           languages={data?.languages ?? []}
