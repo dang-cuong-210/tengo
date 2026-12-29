@@ -1,4 +1,5 @@
 import { SpeechSettings } from "../speech/SpeechSettings";
+import { ReminderSettings } from "./ReminderSettings";
 import { Link } from "react-router-dom";
 import { Languages, UserRound, ArrowUpRight, Download, FileUp, SlidersHorizontal } from "lucide-react";
 import { Form } from "../../components/ui/Form";
@@ -95,13 +96,14 @@ export function SettingsPage() {
             <Languages size={20} /> Chọn ngôn ngữ <ArrowUpRight size={18} />
           </Link>}
         </section>
+        <ReminderSettings />
         <SpeechSettings
           languages={data?.languages ?? []}
           activeId={data?.settings.active_language_id}
         />
         <section className="card stack">
           <h2>Sắp ra mắt</h2>
-          {["AI Tutor", "Thông báo"].map(
+          {["AI Tutor", "Thông báo trực tiếp"].map(
             (s) => (
               <div className="future-row" key={s}>
                 <span>{s}</span>
