@@ -55,7 +55,18 @@ test.describe("mobile slide controls", () => {
     expect(await select.locator("option").allTextContents()).toEqual([
       "1 · " + first.title, "2 · " + second.title, "3 · " + third.title,
     ]);
+    const search = nav.getByRole("searchbox", {name: "Tìm mục đã tải"});
+    await search.fill("Không yêu thích");
+    await expect(select).toBeDisabled();
+    await expect(select.locator("option")).toHaveText("Không có mục khớp");
+    await search.fill(String(third.title).toUpperCase());
+    await expect(select.locator("option")).toHaveText(["Chọn mục phù hợp", "3 · " + third.title]);
+    await expect(select).toHaveValue("");
+    await search.fill("");
+    await expect(select.locator("option")).toHaveCount(3);
+    await expect(select).toHaveValue(first.id);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await search.fill(String(third.title));
     await select.selectOption(third.id);
     await expect(page.getByRole("heading", {name: String(third.title), exact: true})).toBeVisible();
     await expect(nav.getByText("3 / 3", {exact: true})).toBeVisible();
@@ -81,9 +92,14 @@ test.describe("mobile slide controls", () => {
     await nav.getByRole("button", {name:"Chọn nhanh mục"}).tap();
     const select = nav.getByRole("combobox", {name:"Đi đến mục"});
     await expect(select.locator("option")).toHaveCount(30);
+    const search = nav.getByRole("searchbox", {name:"Tìm mục đã tải"});
+    await search.fill("MORE 31");
+    await expect(select).toBeDisabled();
     await nav.getByRole("button", {name:"Tải thêm mục", exact:true}).tap();
-    await expect(select.locator("option")).toHaveCount(35);
-    await expect(select).toHaveValue(first.id);
+    await expect(search).toHaveValue("MORE 31");
+    await expect(select.locator("option")).toHaveText(["Chọn mục phù hợp", "35 · More 31"]);
+    await expect(select).toBeEnabled();
+    await expect(select).toHaveValue("");
     await expect(page.getByRole("heading", {name:String(first.title), exact:true})).toBeVisible();
     await expect(nav.getByRole("button", {name:"Tải thêm mục", exact:true})).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -47,7 +47,12 @@ function SlideViewer({itemId, children, source}: {
   const next = locatingResume ? undefined : adjacentId(ids, itemId, 1, oldIds);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [jumpSearch, setJumpSearch] = useState("");
   const [jumpNotice, setJumpNotice] = useState("");
+  const searchTerm = jumpSearch.normalize("NFKC").trim().toLowerCase();
+  const jumpOptions = ids.map((id, position) => ({ id, position, title: labels.get(id) ?? "" }))
+    .filter(option => !searchTerm || option.title.normalize("NFKC").toLowerCase().includes(searchTerm));
+  const jumpValue = jumpOptions.some(option => option.id === itemId) ? itemId : "";
   const jumpId = useId();
   const running = useRef(false), mounted = useRef(true), gesture = useRef<SlideGesture | null>(null);
   const direction = location.state?.librarySlideDirection === "next" ? "next"
@@ -216,7 +221,7 @@ function SlideViewer({itemId, children, source}: {
         {query.isPending ? <span>Đang tải danh sách…</span> : index >= 0 ? (ids.length > 1 || query.hasNextPage) ? (
           <button type="button" className="knowledge-slide-jump" aria-label="Chọn nhanh mục"
             aria-expanded={jumpOpen} aria-controls={jumpOpen ? jumpId : undefined} disabled={busy}
-            onClick={() => { setJumpOpen(value => !value); setJumpNotice(""); }}>
+            onClick={() => { setJumpOpen(value => !value); setJumpSearch(""); setJumpNotice(""); }}>
             <strong>{index + 1} / {ids.length}{query.hasNextPage ? "+" : ""}<ChevronDown size={14} aria-hidden="true" /></strong>
             <small>Vuốt trái / phải</small>
           </button>
@@ -231,9 +236,15 @@ function SlideViewer({itemId, children, source}: {
       {index < 0 && query.hasNextPage && <button type="button" className="knowledge-slide-locate" disabled={busy}
         onClick={() => void locateCurrent()}>{busy ? "Đang tìm…" : "Tìm vị trí trong danh sách"}</button>}
       {jumpOpen && index >= 0 && (ids.length > 1 || query.hasNextPage) && <div className="knowledge-slide-jump-panel" id={jumpId}>
+        <label>Tìm mục đã tải
+          <input type="search" value={jumpSearch} onChange={event => setJumpSearch(event.target.value)}
+            placeholder="Nhập từ hoặc tiêu đề" autoComplete="off" autoCapitalize="none" />
+        </label>
+        {searchTerm && <small role="status">{jumpOptions.length} mục khớp trong danh sách đã tải</small>}
         <label>Đi đến mục
-          <select aria-label="Đi đến mục" value={itemId} disabled={busy} onChange={event => jumpTo(event.target.value)}>
-            {ids.map((id, position) => <option key={id} value={id}>{position + 1} · {labels.get(id)}</option>)}
+          <select aria-label="Đi đến mục" value={jumpValue} disabled={busy || jumpOptions.length === 0} onChange={event => jumpTo(event.target.value)}>
+            {!jumpValue && <option value="" disabled>{jumpOptions.length ? "Chọn mục phù hợp" : "Không có mục khớp"}</option>}
+            {jumpOptions.map(({id, position, title}) => <option key={id} value={id}>{position + 1} · {title}</option>)}
           </select>
         </label>
         <div className="knowledge-slide-jump-more">

@@ -2053,7 +2053,8 @@ code {
 .knowledge-slide-jump small { font-weight: 400; }
 .knowledge-slide-jump[aria-expanded="true"] svg { transform: rotate(180deg); }
 .knowledge-slide-jump-panel { grid-column: 1 / -1; min-width: 0; display: grid; gap: 4px; padding: 4px; }
-.knowledge-slide-jump-panel select { font-size: 16px; width: 100%; min-width: 0; max-width: 100%; }
+.knowledge-slide-jump-panel input, .knowledge-slide-jump-panel select { font-size: 16px; min-height: 44px; width: 100%; min-width: 0; max-width: 100%; }
+.knowledge-slide-jump-panel label { display: grid; gap: 4px; min-width: 0; }
 .knowledge-slide-jump-panel small { color: var(--muted); }
 .knowledge-slide-jump-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .knowledge-slide-jump-more button { font-size: .85rem; padding-inline: 10px; }
