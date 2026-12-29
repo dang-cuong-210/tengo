@@ -2055,6 +2055,9 @@ code {
 .knowledge-slide-jump-panel { grid-column: 1 / -1; min-width: 0; display: grid; gap: 4px; padding: 4px; }
 .knowledge-slide-jump-panel select { font-size: 16px; width: 100%; min-width: 0; max-width: 100%; }
 .knowledge-slide-jump-panel small { color: var(--muted); }
+.knowledge-slide-jump-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.knowledge-slide-jump-more button { font-size: .85rem; padding-inline: 10px; }
+
 .knowledge-swipe-area { touch-action: pan-y pinch-zoom; min-width: 0; }
 .slide-enter-next { animation: tengo-slide-next 160ms ease-out both; }
 .slide-enter-previous { animation: tengo-slide-previous 160ms ease-out both; }

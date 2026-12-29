@@ -47,6 +47,7 @@ function SlideViewer({itemId, children, source}: {
   const next = locatingResume ? undefined : adjacentId(ids, itemId, 1, oldIds);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [jumpNotice, setJumpNotice] = useState("");
   const jumpId = useId();
   const running = useRef(false), mounted = useRef(true), gesture = useRef<SlideGesture | null>(null);
   const direction = location.state?.librarySlideDirection === "next" ? "next"
@@ -98,6 +99,30 @@ function SlideViewer({itemId, children, source}: {
     const result = await collectionQuery.fetchNextPage();
     if (result.isError) throw new Error("Load page failed");
     return { sequence: [...new Set((result.data?.pages.flatMap(page => page.items) ?? []).map(item => item.id))], more: !!result.hasNextPage };
+  }
+  async function loadJumpMore() {
+    if (running.current || !mounted.current || !jumpOpen || !query.hasNextPage) return;
+    running.current = true;
+    setBusy(true);
+    setJumpNotice("");
+    const known = new Set(ids);
+    try {
+      let more: boolean = true;
+      // Usually one page is enough; skip a few empty collection pages when
+      // they contain only removed or memorized entries.
+      for (let attempt = 0; attempt < 4 && more; attempt++) {
+        if (!mounted.current) return;
+        const page = await nextPage();
+        if (!mounted.current) return;
+        more = page.more;
+        if (page.sequence.some(id => !known.has(id))) return;
+      }
+      if (mounted.current) setJumpNotice(more ? "Chưa có mục mới. Nhấn tải thêm để tiếp tục." : "Đã đến cuối danh sách.");
+    } catch {
+      if (mounted.current) setJumpNotice("Chưa tải được mục mới. Hãy thử lại.");
+    } finally {
+      if (mounted.current) { running.current = false; setBusy(false); }
+    }
   }
   // After a full reload only the first result page is cached. Find a saved
   // item farther down in small, explicit batches, instead of fetching everything.
@@ -188,10 +213,10 @@ function SlideViewer({itemId, children, source}: {
         <ChevronLeft size={21} aria-hidden="true" /><span>Trước</span>
       </button>
       <div className="knowledge-slide-position" aria-live="polite">
-        {query.isPending ? <span>Đang tải danh sách…</span> : index >= 0 ? ids.length > 1 ? (
+        {query.isPending ? <span>Đang tải danh sách…</span> : index >= 0 ? (ids.length > 1 || query.hasNextPage) ? (
           <button type="button" className="knowledge-slide-jump" aria-label="Chọn nhanh mục"
             aria-expanded={jumpOpen} aria-controls={jumpOpen ? jumpId : undefined} disabled={busy}
-            onClick={() => setJumpOpen(value => !value)}>
+            onClick={() => { setJumpOpen(value => !value); setJumpNotice(""); }}>
             <strong>{index + 1} / {ids.length}{query.hasNextPage ? "+" : ""}<ChevronDown size={14} aria-hidden="true" /></strong>
             <small>Vuốt trái / phải</small>
           </button>
@@ -205,13 +230,19 @@ function SlideViewer({itemId, children, source}: {
       </button>
       {index < 0 && query.hasNextPage && <button type="button" className="knowledge-slide-locate" disabled={busy}
         onClick={() => void locateCurrent()}>{busy ? "Đang tìm…" : "Tìm vị trí trong danh sách"}</button>}
-      {jumpOpen && index >= 0 && ids.length > 1 && <div className="knowledge-slide-jump-panel" id={jumpId}>
+      {jumpOpen && index >= 0 && (ids.length > 1 || query.hasNextPage) && <div className="knowledge-slide-jump-panel" id={jumpId}>
         <label>Đi đến mục
           <select aria-label="Đi đến mục" value={itemId} disabled={busy} onChange={event => jumpTo(event.target.value)}>
             {ids.map((id, position) => <option key={id} value={id}>{position + 1} · {labels.get(id)}</option>)}
           </select>
         </label>
-        {query.hasNextPage && <small>Hiện {ids.length} mục đã tải. Vuốt tiếp ở cuối để tải thêm.</small>}
+        <div className="knowledge-slide-jump-more">
+          <small aria-live="polite">{query.hasNextPage ? "Đã tải " + ids.length + " mục" : "Đã tải hết " + ids.length + " mục"}</small>
+          {query.hasNextPage && <button type="button" disabled={busy} onClick={() => void loadJumpMore()}>
+            {busy ? "Đang tải…" : "Tải thêm mục"}
+          </button>}
+        </div>
+        {jumpNotice && <small role="status">{jumpNotice}</small>}
       </div>}
     </nav>
     {notice && <p className="knowledge-slide-notice" role="status">{notice}</p>}

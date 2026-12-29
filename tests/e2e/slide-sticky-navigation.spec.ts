@@ -64,4 +64,32 @@ test.describe("mobile slide controls", () => {
     await expect(page).toHaveURL(/\/library\/category\/vocabulary\?favorite=1&sort=oldest$/);
     expect(state.requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
   });
+  test("quick jump loads the next result page without changing the current slide", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    const state = await organizationFixture(page);
+    const first = state.first;
+    const more = Array.from({length:32}, (_, i) => ({
+      ...first, id: crypto.randomUUID(), title: "More " + i, normalized_title: "more " + i,
+      created_at: new Date(Date.UTC(2026, 11, 4, 0, 0, i)).toISOString(),
+      attributes: {reading: "More " + i},
+    }));
+    state.tables.knowledge_items.push(...more);
+    await page.goto("/library/category/vocabulary?sort=oldest");
+    await page.locator(`a.knowledge-row[href="/library/items/${first.id}"]`).tap();
+    await expect(page.getByRole("heading", {name:String(first.title), exact:true})).toBeVisible();
+    const nav = page.getByRole("navigation", {name:"Chuyển kiến thức"});
+    await nav.getByRole("button", {name:"Chọn nhanh mục"}).tap();
+    const select = nav.getByRole("combobox", {name:"Đi đến mục"});
+    await expect(select.locator("option")).toHaveCount(30);
+    await nav.getByRole("button", {name:"Tải thêm mục", exact:true}).tap();
+    await expect(select.locator("option")).toHaveCount(35);
+    await expect(select).toHaveValue(first.id);
+    await expect(page.getByRole("heading", {name:String(first.title), exact:true})).toBeVisible();
+    await expect(nav.getByRole("button", {name:"Tải thêm mục", exact:true})).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await select.selectOption(more[31].id);
+    await expect(page.getByRole("heading", {name:more[31].title, exact:true})).toBeVisible();
+    await expect(nav.getByText("35 / 35", {exact:true})).toBeVisible();
+    expect(state.requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
+  });
 });
