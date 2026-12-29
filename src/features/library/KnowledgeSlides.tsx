@@ -5,9 +5,10 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { libraryService } from "../../services/library";
 import { useLibraryContext } from "./LibraryLayout";
 import { readFilters } from "./filters";
+import { reading } from "./catalog";
 import { saveSlideResume } from "./slideResume";
 import { collectionResultQuery, knowledgeResultQuery } from "./resultQueries";
-import { adjacentId, slideIds, slideSource, slideWindow, swipeDirection, type SlideGesture } from "./slideNavigation";
+import { adjacentId, slideIds, slideSource, slideWindow, slideSearchKey, swipeDirection, type SlideGesture } from "./slideNavigation";
 
 const emptyFilters = readFilters(new URLSearchParams());
 
@@ -36,8 +37,8 @@ function SlideViewer({itemId, children, source}: {
   const rows = source.type === "items"
     ? itemsQuery.data?.pages.flat() ?? []
     : collectionQuery.data?.pages.flatMap(page => page.items) ?? [];
-  const labels = new Map(rows.map(item => [item.id, item.title] as const));
-  const ids = [...labels.keys()];
+  const itemsById = new Map(rows.map(item => [item.id, item] as const));
+  const ids = [...itemsById.keys()];
   const oldIds = slideIds(location.state?.librarySlideIds);
   const index = ids.indexOf(itemId);
   const resumeWindow = index >= 0 ? slideWindow(ids, itemId).join(",") : "";
@@ -49,9 +50,11 @@ function SlideViewer({itemId, children, source}: {
   const [jumpOpen, setJumpOpen] = useState(false);
   const [jumpSearch, setJumpSearch] = useState("");
   const [jumpNotice, setJumpNotice] = useState("");
-  const searchTerm = jumpSearch.normalize("NFKC").trim().toLowerCase();
-  const jumpOptions = ids.map((id, position) => ({ id, position, title: labels.get(id) ?? "" }))
-    .filter(option => !searchTerm || option.title.normalize("NFKC").toLowerCase().includes(searchTerm));
+  const searchTerm = slideSearchKey(jumpSearch);
+  const jumpOptions = jumpOpen ? [...itemsById.values()].map((item, position) => ({ item, position }))
+    .filter(({ item }) => !searchTerm || [item.title, item.meaning, reading(item)]
+      .some(value => slideSearchKey(value).includes(searchTerm)))
+    .map(({ item, position }) => ({ id: item.id, position, title: item.title })) : [];
   const jumpValue = jumpOptions.some(option => option.id === itemId) ? itemId : "";
   const jumpId = useId();
   const running = useRef(false), mounted = useRef(true), gesture = useRef<SlideGesture | null>(null);
@@ -238,7 +241,7 @@ function SlideViewer({itemId, children, source}: {
       {jumpOpen && index >= 0 && (ids.length > 1 || query.hasNextPage) && <div className="knowledge-slide-jump-panel" id={jumpId}>
         <label>Tìm mục đã tải
           <input type="search" value={jumpSearch} onChange={event => setJumpSearch(event.target.value)}
-            placeholder="Nhập từ hoặc tiêu đề" autoComplete="off" autoCapitalize="none" />
+            placeholder="Từ, nghĩa hoặc cách đọc" autoComplete="off" autoCapitalize="none" />
         </label>
         {searchTerm && <small role="status">{jumpOptions.length} mục khớp trong danh sách đã tải</small>}
         <label>Đi đến mục

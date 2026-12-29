@@ -46,6 +46,13 @@ export function adjacentId(ids: string[], currentId: string, direction: -1 | 1, 
   return undefined;
 }
 
+// Fold Latin accents for Vietnamese and pinyin searches, preserving kana marks.
+export function slideSearchKey(value: string) {
+  return value.normalize("NFKC").toLowerCase().normalize("NFD")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .replace(/đ/g, "d").normalize("NFC").trim().replace(/\s+/g, " ");
+}
+
 export type SlideGesture = {x: number; y: number; time: number; id: number; cancelled?: boolean};
 export function swipeDirection(start: SlideGesture, x: number, y: number, now: number): -1 | 1 | null {
   const dx = x - start.x, dy = y - start.y;

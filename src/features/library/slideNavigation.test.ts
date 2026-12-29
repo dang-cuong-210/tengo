@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { adjacentId, slideSource, slideIds, slideWindow, swipeDirection } from "./slideNavigation";
+import { adjacentId, slideSource, slideIds, slideWindow, slideSearchKey, swipeDirection } from "./slideNavigation";
 const id = "11111111-1111-4111-8111-111111111111";
 describe("knowledge slide navigation", () => {
   it("keeps source category and filters, and accepts only library list routes", () => {
@@ -17,6 +17,13 @@ describe("knowledge slide navigation", () => {
     expect(slideIds([id,id,"invalid"])).toEqual([id]);
     const ids = Array.from({length:100},(_,i)=>String(i));
     expect(slideWindow(ids,"50")).toHaveLength(61);
+  });
+  it("normalizes Vietnamese and pinyin without removing Japanese voicing", () => {
+    expect(slideSearchKey("  ĐỌC   chữ Hán ")).toBe("doc chu han");
+    expect(slideSearchKey("Zhōng wén")).toBe("zhong wen");
+    expect(slideSearchKey("ｶﾞｯｺｳ")).toBe("ガッコウ");
+    expect(slideSearchKey("が")).not.toBe(slideSearchKey("か"));
+    expect(slideSearchKey("中文 學")).toBe("中文 學");
   });
   it("distinguishes deliberate horizontal swipes from scrolling, tapping and holding", () => {
     const start = {x:180,y:200,time:0,id:0};

@@ -39,6 +39,7 @@ test.describe("mobile slide controls", () => {
     const state = await organizationFixture(page);
     const [first, second, third] = state.tables.knowledge_items;
     for (const item of [first, second, third]) item.favorite_at = "2026-12-20T00:00:00Z";
+    second.attributes = { reading: "zhōng wén" };
     const excluded = { ...first, id: crypto.randomUUID(), title: "Không yêu thích",
       normalized_title: "không yêu thích", favorite_at: null };
     state.tables.knowledge_items.push(excluded);
@@ -59,6 +60,13 @@ test.describe("mobile slide controls", () => {
     await search.fill("Không yêu thích");
     await expect(select).toBeDisabled();
     await expect(select.locator("option")).toHaveText("Không có mục khớp");
+    await search.fill("chu han");
+    await expect(select.locator("option")).toHaveText(["1 · " + first.title]);
+    await expect(select).toHaveValue(first.id);
+    await search.fill("TIENG TRUNG");
+    await expect(select.locator("option")).toHaveText(["Chọn mục phù hợp", "2 · " + second.title]);
+    await search.fill("zhong wen");
+    await expect(select.locator("option")).toHaveText(["Chọn mục phù hợp", "2 · " + second.title]);
     await search.fill(String(third.title).toUpperCase());
     await expect(select.locator("option")).toHaveText(["Chọn mục phù hợp", "3 · " + third.title]);
     await expect(select).toHaveValue("");
