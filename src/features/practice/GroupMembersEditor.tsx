@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Language } from "../../types/domain";
 import type { KnowledgeItem } from "../../types/knowledge";
 import { bulkLimit } from "../../services/bulkKnowledge";
@@ -15,6 +15,10 @@ export function GroupMembersEditor({ group, language, items, onCancel, onSaved }
   onCancel: () => void;
   onSaved: (group: SavedGroup) => void;
 }) {
+  const editorRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) editorRef.current?.scrollIntoView({ block: "start" });
+  }, []);
   const original = group.selection.ids;
   const [chosen, setChosen] = useState(original);
   const [search, setSearch] = useState("");
@@ -56,7 +60,7 @@ export function GroupMembersEditor({ group, language, items, onCancel, onSaved }
       setBusy(false);
     }
   }
-  return <section className="card group-members-editor" aria-label="Sửa danh sách nhóm">
+  return <section className="card group-members-editor" ref={editorRef} aria-label="Sửa danh sách nhóm">
     <h2>Sửa danh sách nhóm</h2>
     <strong>{savedGroupName(group)}</strong>
     <p className="practice-hint">Bỏ mục khỏi nhóm không xóa kiến thức hay lịch FSRS. Các mục giữ lại bảo toàn tiến độ; mục thêm lại được luyện như mục mới.</p>
@@ -68,7 +72,6 @@ export function GroupMembersEditor({ group, language, items, onCancel, onSaved }
       <input type="search" aria-label="Tìm kiến thức" placeholder="Từ, nghĩa hoặc loại mục" value={search} disabled={busy}
         onChange={event => { setSearch(event.target.value); setLimit(30); }} />
     </label>
-    <p role="status">{chosen.length}/{bulkLimit} mục · Thêm {added.length} · Bỏ {removed.length}</p>
     {rows.length === 0 && <p>Không có mục phù hợp.</p>}
     <div className="group-member-list">
       {rows.slice(0, limit).map(id => {
@@ -90,13 +93,16 @@ export function GroupMembersEditor({ group, language, items, onCancel, onSaved }
       })}
     </div>
     {rows.length > limit && <button type="button" disabled={busy} onClick={() => setLimit(value => value + 30)}>Xem thêm ({rows.length - limit})</button>}
-    {!chosen.length && <p role="status">Nhóm cần tối thiểu 1 mục.</p>}
-    {error && <p role="alert">{error}</p>}
-    <div className="saved-group-editor-actions">
+    <div className="group-members-footer">
+      <p role="status">{chosen.length}/{bulkLimit} mục · Thêm {added.length} · Bỏ {removed.length}</p>
+      {!chosen.length && <p role="status">Nhóm cần tối thiểu 1 mục.</p>}
+      {error && <p role="alert">{error}</p>}
+      <div className="saved-group-editor-actions">
       <button type="button" className="primary" disabled={busy || !chosen.length || (!added.length && !removed.length)} onClick={() => void save()}>
         {busy ? "Đang lưu…" : "Lưu danh sách"}
       </button>
-      <button type="button" disabled={busy} onClick={onCancel}>Hủy</button>
+        <button type="button" disabled={busy} onClick={onCancel}>Hủy</button>
+      </div>
     </div>
   </section>;
 }

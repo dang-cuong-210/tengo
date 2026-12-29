@@ -515,3 +515,51 @@ test("group backups restore missing groups, pin state and progress without repla
   await expect(restored.getByText("Đã luyện hết", { exact: true })).toBeVisible();
   expect(state.requests.every(req => ["GET","HEAD"].includes(req.method))).toBe(true);
 });
+
+test.describe("phone group actions", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  test("group actions and save stay accessible during long-list scrolling", async ({ page }) => {
+    const state = await organizationFixture(page);
+    for (let index = 0; index < 50; index++) {
+      const title = "Phone item " + index;
+      state.tables.knowledge_items.push({
+        ...state.first, id: crypto.randomUUID(), title, normalized_title: title,
+        meaning: "Meaning " + index, attributes: { reading: title },
+      });
+    }
+    state.tables.review_cards = [];
+    await page.goto("/library/category/all");
+    await page.getByRole("button", { name: "Chọn nhiều", exact: true }).tap();
+    await page.getByRole("button", { name: "Chọn tất cả kết quả" }).tap();
+    await expect(page.getByText("Đã chọn 53 mục", { exact: true })).toBeVisible();
+    const toolbar = page.getByRole("region", { name: "Thao tác nhóm luyện tập" });
+    const last = page.locator(".bulk-check").last();
+    await last.evaluate(node => node.scrollIntoView({ block: "center" }));
+    await expect.poll(() => toolbar.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const nav = document.querySelector(".bottom-nav")!.getBoundingClientRect();
+      return rect.top >= 0 && rect.top < 50 && rect.bottom < nav.top;
+    })).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await toolbar.getByRole("button", { name: "Luyện nhóm đã chọn" }).tap();
+    const group = page.getByRole("region", { name: "Luyện nhóm đã chọn" });
+    await expect(group.getByText("53 mục đã chọn", { exact: false })).toBeVisible();
+    await group.getByRole("button", { name: "Sửa danh sách nhóm" }).tap();
+    const editor = page.getByRole("region", { name: "Sửa danh sách nhóm" });
+    const row = editor.locator(".group-member-row").nth(20);
+    await row.evaluate(node => node.scrollIntoView({ block: "center" }));
+    const footer = editor.locator(".group-members-footer");
+    await expect.poll(() => footer.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const nav = document.querySelector(".bottom-nav")!.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= nav.top + 2;
+    })).toBe(true);
+    await row.getByRole("checkbox").tap();
+    await expect(footer.getByText("52/1000 mục · Thêm 0 · Bỏ 1")).toBeVisible();
+    await footer.getByRole("button", { name: "Lưu danh sách" }).tap();
+    await expect(group.getByText("52 mục đã chọn", { exact: false })).toBeVisible();
+    await page.reload();
+    await expect(group.getByText("52 mục đã chọn", { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});

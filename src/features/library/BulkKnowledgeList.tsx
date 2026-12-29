@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ListChecks, Pencil, Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -45,6 +45,12 @@ export function BulkKnowledgeList({
   const [groupTarget, setGroupTarget] = useState("");
   const [groupLoadError, setGroupLoadError] = useState(false);
   const [addedGroup, setAddedGroup] = useState<SavedGroup>();
+  const pickerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (groupPicker && window.matchMedia("(max-width: 767px)").matches) {
+      pickerRef.current?.scrollIntoView({ block: "center", behavior: "auto" });
+    }
+  }, [groupPicker]);
   const append = useMutation({
     mutationFn: ({ group, ids }: { group: SavedGroup; ids: string[] }) => appendGroupMembers(language, group, ids),
     onSuccess: ({ group, count, already }) => {
@@ -56,6 +62,7 @@ export function BulkKnowledgeList({
     },
   });
   function openGroupPicker() {
+    if (groupPicker && window.matchMedia("(max-width: 767px)").matches) pickerRef.current?.scrollIntoView({ block: "center" });
     const result = readSavedGroups(userId, workspaceId);
     setGroupOptions(result.groups);
     setGroupLoadError(!result.saved);
@@ -166,7 +173,7 @@ export function BulkKnowledgeList({
     }} />
   );
   return (
-    <>
+    <div className="bulk-selection-layout">
       {notice && (
         <p role="status" className="bulk-notice">
           {notice}
@@ -232,21 +239,6 @@ export function BulkKnowledgeList({
           )}
           {selectionError && <p role="alert">{selectionError}</p>}
           <div className="metadata-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || !selected.length}
-              onClick={() => {
-                const selection = { userId, workspaceId, groupId: crypto.randomUUID(), ids: [...selected] };
-                saveGroupSelection(selection);
-                navigate(groupPracticePath(selection), { state: { librarySelection: selection } });
-              }}
-            >
-              <ListChecks size={17} aria-hidden="true" /> Luyện nhóm đã chọn
-            </button>
-            <button type="button" disabled={busy || !selected.length} onClick={openGroupPicker}>
-              <Plus size={17} aria-hidden="true" /> Thêm vào nhóm đã lưu
-            </button>
             <button type="button" disabled={busy || !selected.length || selected.length > contentBatchLimit}
               onClick={() => {
                 setSelectionError("");
@@ -257,7 +249,7 @@ export function BulkKnowledgeList({
               {loadContent.isPending ? "Đang tải…" : "Chỉnh nội dung"}
             </button>
           </div>
-          {groupPicker && <section className="bulk-confirm" aria-label="Thêm vào nhóm đã lưu">
+          {groupPicker && <section className="bulk-confirm bulk-group-picker" ref={pickerRef} aria-label="Thêm vào nhóm đã lưu">
             <h3>Thêm vào nhóm đã lưu</h3>
             {groupLoadError ? <p role="alert">Không đọc được danh sách nhóm trên thiết bị.</p> : !groupOptions.length ?
               <p>Chưa có nhóm trong ngôn ngữ này. Chọn “Luyện nhóm đã chọn” để tạo nhóm mới.</p> : <>
@@ -393,12 +385,32 @@ export function BulkKnowledgeList({
           )}
         </div>
       )}
+      {active && <section className="bulk-group-toolbar" aria-label="Thao tác nhóm luyện tập">
+        <small aria-live="polite">{selected.length} mục đã chọn</small>
+        <div className="bulk-group-toolbar-actions">
+          <button
+              type="button"
+              className="primary"
+              disabled={busy || !selected.length}
+              onClick={() => {
+                const selection = { userId, workspaceId, groupId: crypto.randomUUID(), ids: [...selected] };
+                saveGroupSelection(selection);
+                navigate(groupPracticePath(selection), { state: { librarySelection: selection } });
+              }}
+            >
+              <ListChecks size={17} aria-hidden="true" /> Luyện nhóm đã chọn
+            </button>
+            <button type="button" disabled={busy || !selected.length} onClick={openGroupPicker}>
+              <Plus size={17} aria-hidden="true" /> Thêm vào nhóm đã lưu
+            </button>
+        </div>
+      </section>}
       <KnowledgeList
         items={items}
         languageCode={language.language_code}
         timezone={timezone}
         selection={active ? { selected, toggle, disabled: busy } : undefined}
       />
-    </>
+    </div>
   );
 }

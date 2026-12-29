@@ -431,3 +431,13 @@
 .group-backup-filename, .group-backup-preview li { overflow-wrap: anywhere; }
 .group-backup-preview ul { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
 .group-backup-preview { border-top: 1px solid var(--border); padding-top: 10px; }
+
+.group-members-footer { display: grid; gap: 8px; min-width: 0; }
+.group-members-footer > p { overflow-wrap: anywhere; }
+.group-members-footer > p[role="status"] { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) {
+  .group-members-editor { scroll-margin-top: 12px; }
+  .group-members-footer { position: sticky; bottom: calc(67px + env(safe-area-inset-bottom)); z-index: 11; background: var(--surface); border-top: 1px solid var(--border); padding: 10px 0 2px; }
+  .group-member-row { scroll-margin-bottom: calc(180px + env(safe-area-inset-bottom)); }
+  .group-members-footer .saved-group-editor-actions button { min-height: 48px; }
+}

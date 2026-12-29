@@ -2090,3 +2090,29 @@ code {
 .history-restore-confirm label { display:flex; align-items:center; gap:10px; min-height:44px; overflow-wrap:anywhere; }
 .history-restore-confirm input[type="checkbox"] { flex:none; width:20px; height:20px; }
 .history-restore-confirm button { min-height:44px; }
+
+/* Keep bulk group actions reachable while scrolling a long knowledge list. */
+.bulk-selection-layout { min-width: 0; }
+.bulk-group-toolbar { display: grid; gap: 6px; min-width: 0; margin: 12px 0; }
+.bulk-group-toolbar > small { display: none; color: var(--muted); }
+.bulk-group-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bulk-group-toolbar-actions button { min-height: 44px; white-space: normal; justify-content: center; text-align: center; }
+.bulk-group-toolbar-actions button svg { flex: none; }
+.bulk-group-picker { min-width: 0; display: grid; gap: 8px; scroll-margin-block: 100px; }
+@media (max-width: 767px) {
+  .bulk-group-toolbar {
+    position: sticky;
+    top: max(6px, env(safe-area-inset-top));
+    z-index: 12;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 8%);
+  }
+  .bulk-group-toolbar > small { display: block; font-variant-numeric: tabular-nums; }
+  .bulk-group-toolbar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bulk-group-toolbar-actions button { min-width: 0; padding: 8px 5px; font-size: 13px; gap: 4px; overflow-wrap: anywhere; }
+  .bulk-group-toolbar-actions button svg { width: 15px; height: 15px; }
+  .bulk-selection-layout:has(.bulk-group-toolbar) .bulk-check { scroll-margin-top: 124px; }
+}
