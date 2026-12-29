@@ -1,15 +1,17 @@
 import { searchKey, readCards, saveCards, hasSavedPack, loadSavedPack, deleteSavedPack, cacheReady, prepareReader } from "./pack-store.js";
 const $ = id => document.getElementById(id);
 let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
-let storageReady = false, storageBusy = false, savedAvailable = false;
+let storageReady = false, storageBusy = false, savedAvailable = false, managementExpanded = true;
 
 function showReady(ready) {
+  $("ready-indicator").textContent = ready ? "Giao diện sẵn sàng ngoại tuyến" : "Giao diện chưa sẵn sàng";
   $("offline-status").textContent = ready ? "Trang ngoại tuyến đã sẵn sàng. Hãy lưu đường dẫn này." : "Chuẩn bị khi có mạng, rồi lưu đường dẫn này để mở lại.";
   $("prepare").textContent = ready ? "Chuẩn bị lại trang ngoại tuyến" : "Chuẩn bị trang ngoại tuyến";
 }
 async function inspectCache() {
   if (!("serviceWorker" in navigator) || !("caches" in globalThis)) {
     $("prepare").disabled = true;
+    $("ready-indicator").textContent = "Không hỗ trợ lưu giao diện";
     $("offline-status").textContent = "Trình duyệt này chưa hỗ trợ lưu trang ngoại tuyến.";
     return;
   }
@@ -17,11 +19,13 @@ async function inspectCache() {
 }
 $("prepare").addEventListener("click", async () => {
   $("prepare").disabled = true;
+  $("ready-indicator").textContent = "Đang chuẩn bị giao diện…";
   $("offline-status").textContent = "Đang chuẩn bị trang ngoại tuyến…";
   try {
     await prepareReader();
     showReady(true);
   } catch {
+    $("ready-indicator").textContent = "Giao diện chưa sẵn sàng";
     $("offline-status").textContent = "Chưa thể chuẩn bị. Hãy kết nối mạng và thử lại.";
   } finally {
     $("prepare").disabled = false;
@@ -50,24 +54,43 @@ async function inspectStoredPack() {
     $("storage-status").textContent = "Không thể truy cập bộ nhớ trình duyệt. Vẫn có thể mở tệp JSON.";
   } finally { storageBusy = false; renderStorageButtons(); }
 }
-async function runStorage(action) {
+async function runStorage(action, onFailure) {
   if (!storageReady || storageBusy) return;
   storageBusy = true;
   renderStorageButtons();
   try { await action(); }
-  catch { $("storage-status").textContent = "Không thực hiện được. Hãy giữ tệp JSON và thử lại."; }
+  catch {
+    $("storage-status").textContent = "Không thực hiện được. Hãy giữ tệp JSON và thử lại.";
+    onFailure?.();
+  }
   finally { storageBusy = false; renderStorageButtons(); }
+}
+function showStudySave(message) {
+  $("study-save-status").textContent = message;
+  $("study-save-status").hidden = !message;
+}
+function focusStudy() {
+  $("study-area").focus({preventScroll:true});
+  $("study-area").scrollIntoView({block:"start", behavior:"auto"});
 }
 function render() {
   const card = cards[index];
   const reverse = $("direction").value === "reverse";
-  $("filters").hidden = !allCards.length;
+  const hasPack = allCards.length > 0;
+  if (!hasPack) managementExpanded = true;
+  $("study-area").hidden = !hasPack;
+  $("filters").hidden = !hasPack;
+  $("management").hidden = hasPack && !managementExpanded;
+  $("manage-toggle").setAttribute("aria-expanded", String(managementExpanded));
+  $("manage-toggle").textContent = managementExpanded ? "Ẩn quản lý bộ ôn" : "Quản lý bộ ôn";
   $("clear").hidden = !allCards.length;
   $("filter-status").textContent = allCards.length ? cards.length + " / " + allCards.length + " thẻ" +
     (cards.length ? "" : " · Không có thẻ khớp") : "";
   $("reader").hidden = !card;
   $("card").dataset.direction = reverse ? "reverse" : "forward";
   $("position").textContent = card ? (index + 1) + " / " + cards.length : "";
+  $("progress").max = Math.max(1, cards.length);
+  $("progress").value = card ? index + 1 : 0;
   $("title").textContent = card ? (reverse ? card.meaning : card.title) : "";
   $("reading").textContent = card?.reading ?? "";
   $("meaning").textContent = card ? (reverse ? card.title : card.meaning) : "";
@@ -102,6 +125,8 @@ function resetFilters() {
 }
 function clearPack() {
   readToken++;
+  managementExpanded = true;
+  showStudySave("");
   allCards = [];
   cards = [];
   resetFilters();
@@ -117,6 +142,8 @@ $("pack").addEventListener("change", async event => {
   const token = ++readToken;
   const file = event.target.files[0];
   if (!file) { clearPack(); return; }
+  managementExpanded = true;
+  showStudySave("");
   allCards = []; cards = []; resetFilters(); index = 0; revealed = false; render();
   $("error").hidden = true;
   $("file-status").textContent = "Đang đọc tệp…";
@@ -129,6 +156,7 @@ $("pack").addEventListener("change", async event => {
     allCards = next;
     $("file-status").textContent = allCards.length + " thẻ đã sẵn sàng.";
     applyFilters();
+    focusStudy();
   } catch (error) {
     if (token !== readToken) return;
     $("error").textContent = error instanceof SyntaxError ? "Tệp JSON không hợp lệ." : String(error?.message || "Không đọc được tệp.");
@@ -139,11 +167,15 @@ $("pack").addEventListener("change", async event => {
 });
 $("save-local").addEventListener("click", () => {
   if (!allCards.length) return;
+  const token = readToken;
   void runStorage(async () => {
+    showStudySave("Đang lưu bộ ôn…");
     const count = await saveCards(allCards);
     savedAvailable = true;
-    $("storage-status").textContent = "Đã lưu " + count + " thẻ trên thiết bị.";
-  });
+    const message = "Đã lưu " + count + " thẻ trên thiết bị.";
+    $("storage-status").textContent = message;
+    if (token === readToken && allCards.length) showStudySave(message);
+  }, () => { if (token === readToken && allCards.length) showStudySave("Không thể lưu bộ ôn. Hãy giữ JSON và thử lại."); });
 });
 $("open-local").addEventListener("click", () => {
   if (!savedAvailable) return;
@@ -158,6 +190,8 @@ $("open-local").addEventListener("click", () => {
     if (token !== readToken) return;
     const next = readCards(pack);
     if (!next.length) throw new Error("Empty pack");
+    managementExpanded = false;
+    showStudySave("");
     allCards = next; cards = []; index = 0; revealed = false; resetFilters();
     $("pack").value = "";
     $("error").hidden = true;
@@ -165,6 +199,7 @@ $("open-local").addEventListener("click", () => {
     $("file-status").textContent = allCards.length + " thẻ từ bộ đã lưu.";
     $("storage-status").textContent = "Đã mở bộ ôn trên thiết bị.";
     applyFilters();
+    focusStudy();
   });
 });
 $("delete-local").addEventListener("click", () => {
@@ -175,7 +210,14 @@ $("delete-local").addEventListener("click", () => {
     $("storage-status").textContent = "Đã xóa bộ ôn đã lưu trên thiết bị. Tệp JSON gốc không thay đổi.";
   });
 });
-$("clear").addEventListener("click", clearPack);
+$("manage-toggle").addEventListener("click", () => {
+  managementExpanded = !managementExpanded;
+  render();
+});
+$("clear").addEventListener("click", () => {
+  clearPack();
+  $("management").scrollIntoView({block:"start",behavior:"auto"});
+});
 $("search").addEventListener("input", applyFilters);
 $("kind").addEventListener("change", applyFilters);
 $("direction").addEventListener("change", () => { revealed = false; render(); });
@@ -197,6 +239,9 @@ $("card").addEventListener("touchend", event => {
   const dx = end.clientX - start.x, dy = end.clientY - start.y;
   if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.45) move(dx < 0 ? 1 : -1);
 }, {passive:true});
+if (navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)")?.matches) {
+  $("install-hint").textContent = "Đang mở từ biểu tượng riêng. Chuẩn bị và kiểm tra bộ ôn ngay trong phiên bản này.";
+}
 window.addEventListener("pagehide", clearPack);
 void inspectCache();
 void inspectStoredPack();

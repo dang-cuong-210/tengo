@@ -1,31 +1,56 @@
-:root { color-scheme: light dark; --bg: #f5efe3; --paper: #fffaf0; --ink: #26211c; --muted: #74665c; --line: #d8ccbb; --accent: #a4312d; --on-accent: #fff; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-@media (prefers-color-scheme: dark) { :root { --bg: #231f1d; --paper: #2e2925; --ink: #f6eee2; --muted: #c4b4a4; --line: #5a4d43; --accent: #bf4e45; } }
+:root { color-scheme: light dark; --bg: #f5efe3; --paper: #fffaf0; --ink: #26211c; --muted: #74665c; --line: #d8ccbb; --accent: #a4312d; --on-accent: #fff; --track: #e6daca; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+@media (prefers-color-scheme: dark) { :root { --bg: #231f1d; --paper: #2e2925; --ink: #f6eee2; --muted: #c4b4a4; --line: #5a4d43; --accent: #d16459; --on-accent: #201a18; --track: #4b413a; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
-main { width: min(100%, 640px); margin-inline: auto; padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 16px; }
-a { color: var(--accent); text-decoration: none; font-weight: 600; }
+main { width: min(100%, 640px); margin-inline: auto; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); display: grid; gap: 14px; }
+a { color: var(--accent); text-decoration: none; font-weight: 650; }
 h1, h2, p { margin: 0; overflow-wrap: anywhere; }
-h1 { font-size: 28px; line-height: 1.2; margin-bottom: 6px; }
-header p, footer, .muted { color: var(--muted); }
-.panel { padding: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; min-width: 0; }
-.stack { display: grid; gap: 12px; }
+h1 { font-size: clamp(19px, 5vw, 25px); line-height: 1.2; }
+.app-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.brand { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.brand img { border-radius: 12px; flex: 0 0 auto; }
+.brand p { font-size: 12px; color: var(--muted); }
+.back { font-size: 14px; min-height: 44px; display: grid; place-content: center; text-align: right; line-height: 1.3; flex: 0 0 auto; }
+.back small { color: var(--muted); font-weight: 400; font-size: 11px; }
+footer, .muted { color: var(--muted); }
+.panel { padding: 15px; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; min-width: 0; }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.compact { gap: 8px; padding: 12px; }
 button, input, select { font: inherit; min-height: 44px; max-width: 100%; }
-input[type=search], select { color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 9px; width: 100%; min-width: 0; padding: 8px; }
-button { padding: 10px 14px; color: var(--on-accent); background: var(--accent); border: 1px solid var(--accent); border-radius: 10px; font-weight: 600; cursor: pointer; }
+input[type=search], select { color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 10px; width: 100%; min-width: 0; padding: 8px; }
+button { padding: 10px 12px; color: var(--on-accent); background: var(--accent); border: 1px solid var(--accent); border-radius: 12px; font-weight: 650; cursor: pointer; touch-action: manipulation; overflow-wrap: anywhere; }
 button.secondary { background: transparent; color: var(--ink); border-color: var(--line); }
 button:disabled { opacity: .45; cursor: default; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 input[type=file] { width: 100%; min-width: 0; }
-.position { color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
-.flashcard { min-height: 170px; padding: 16px 6px; display: grid; align-content: center; gap: 12px; text-align: center; touch-action: pan-y pinch-zoom; overflow-wrap: anywhere; white-space: pre-wrap; }
-.flashcard h2 { font-size: clamp(24px, 8vw, 36px); line-height: 1.25; }
+.filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.filter-grid label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.filter-grid select { font-size: 16px; }
+#filter-status { font-size: 12px; }
+.study-panel { gap: 12px; }
+.progress-line { display: flex; align-items: center; gap: 12px; }
+.progress-line progress { flex: 1; min-width: 0; height: 8px; border: 0; border-radius: 99px; overflow: hidden; accent-color: var(--accent); background: var(--track); }
+progress::-webkit-progress-bar { background: var(--track); border-radius: 99px; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
+progress::-moz-progress-bar { background: var(--accent); }
+.position { color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+.flashcard { min-height: 190px; min-height: clamp(190px, 33svh, 300px); padding: 18px 8px; display: grid; align-content: center; gap: 12px; text-align: center; touch-action: pan-y pinch-zoom; overflow-wrap: anywhere; white-space: pre-wrap; border: 1px solid var(--line); border-radius: 15px; }
+.flashcard h2 { font-size: clamp(24px, 8vw, 38px); line-height: 1.25; }
 .flashcard[data-direction=reverse] h2 { font-size: clamp(19px, 5vw, 26px); line-height: 1.5; }
 #answer { display: grid; gap: 8px; }
 #reading { color: var(--muted); }
+#reading:empty { display: none; }
 #meaning { font-size: 19px; }
 .nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.study-actions { display: grid; gap: 8px; }
+.study-actions button { font-size: 14px; }
+.study-hint { text-align: center; font-size: 12px; }
 #error { color: var(--accent); }
 footer { font-size: 13px; }
-
 .section-title { font-size: 18px; line-height: 1.35; }
+.install-guide { border-top: 1px solid var(--line); padding-top: 10px; font-size: 14px; }
+.install-guide summary { min-height: 44px; padding: 10px 0; font-weight: 650; cursor: pointer; }
+.install-guide ol { padding-left: 20px; margin: 8px 0; }
+.install-guide li + li { margin-top: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

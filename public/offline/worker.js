@@ -1,6 +1,6 @@
 // Increment this version whenever the offline reader's static assets change.
-const CACHE = "tengo-offline-reader-v4";
-const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js", "/offline/pack-store.js"];
+const CACHE = "tengo-offline-reader-v5";
+const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js", "/offline/pack-store.js", "/offline/manifest.webmanifest", "/tengo-apple-touch.png", "/tengo-icon-192.png", "/tengo-icon-512.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -9,7 +9,10 @@ self.addEventListener("install", event => {
       const request = new Request(new URL(path, self.location.origin), {cache: "reload", credentials: "omit"});
       const response = await fetch(request);
       const type = response.headers.get("Content-Type") ?? "";
-      const expected = path.endsWith(".html") ? /text\/html/i : path.endsWith(".css") ? /text\/css/i : /javascript|ecmascript/i;
+      const expected = path.endsWith(".html") ? /text\/html/i :
+        path.endsWith(".css") ? /text\/css/i :
+        path.endsWith(".webmanifest") ? /application\/(?:manifest\+json|json)/i :
+        path.endsWith(".png") ? /image\/png/i : /javascript|ecmascript/i;
       if (!response.ok || response.redirected || !expected.test(type)) throw new Error("Offline asset unavailable");
       return {request, response};
     }));

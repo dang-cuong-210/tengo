@@ -4,68 +4,104 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5efe3">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tengo Offline">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Tengo — Ôn ngoại tuyến</title>
+  <link rel="manifest" href="/offline/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/tengo-icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/tengo-apple-touch.png">
   <link rel="stylesheet" href="/offline/style.css">
   <script type="module" src="/offline/study.js"></script>
 </head>
 <body>
   <main>
-    <a class="back" href="/settings">← Về Tengo (cần mạng)</a>
-    <header><h1>Ôn ngoại tuyến</h1><p>Đọc từ vựng và ngữ pháp từ bản sao thư viện JSON của Tengo.</p></header>
-    <section class="panel stack" aria-label="Chuẩn bị ngoại tuyến">
-      <button type="button" id="prepare">Chuẩn bị trang ngoại tuyến</button>
-      <p id="offline-status" role="status">Chuẩn bị khi có mạng, rồi lưu đường dẫn này để mở lại.</p>
-      <p class="muted">Giao diện được lưu ngoại tuyến. Thẻ chỉ lưu trên thiết bị nếu bạn chủ động chọn lưu.</p>
-    </section>
-    <section class="panel stack" aria-label="Bộ ôn">
-      <label for="pack">Chọn bản sao thư viện JSON</label>
-      <input id="pack" type="file" accept=".json,application/json">
-      <p id="file-status" role="status">Xuất thư viện JSON trong Tengo trước khi mất mạng.</p>
-      <p id="error" role="alert" hidden></p>
-      <div id="filters" class="stack" hidden>
-        <label for="search">Tìm thẻ</label>
-        <input id="search" type="search" placeholder="Từ, nghĩa hoặc cách đọc" maxlength="200" autocomplete="off" autocapitalize="none">
-        <label for="kind">Loại kiến thức</label>
-        <select id="kind">
-          <option value="all">Tất cả</option>
-          <option value="vocabulary">Từ vựng</option>
-          <option value="grammar">Ngữ pháp</option>
-          <option value="kanji">Kanji</option>
-          <option value="hanzi">Hán tự</option>
-          <option value="phrase">Cụm từ</option>
-        </select>
-        <label for="direction">Chiều ôn</label>
-        <select id="direction">
-          <option value="forward">Từ → nghĩa</option>
-          <option value="reverse">Nghĩa → từ</option>
-        </select>
+    <header class="app-header">
+      <div class="brand">
+        <img src="/tengo-apple-touch.png" width="42" height="42" alt="">
+        <div><h1>Ôn ngoại tuyến</h1><p id="ready-indicator">Đang kiểm tra giao diện…</p></div>
+      </div>
+      <a class="back" href="/settings"><span>Về Tengo</span><small>Cần mạng</small></a>
+    </header>
+    <div id="study-area" class="stack" hidden tabindex="-1" role="region" aria-label="Ôn tập">
+      <section id="filters" class="panel stack compact" aria-label="Lọc thẻ ôn" hidden>
+        <label class="sr-only" for="search">Tìm thẻ</label>
+        <input id="search" type="search" placeholder="Tìm từ, nghĩa, cách đọc" maxlength="200" autocomplete="off" autocapitalize="none">
+        <div class="filter-grid">
+          <label for="kind">Loại kiến thức
+            <select id="kind">
+              <option value="all">Tất cả</option>
+              <option value="vocabulary">Từ vựng</option>
+              <option value="grammar">Ngữ pháp</option>
+              <option value="kanji">Kanji</option>
+              <option value="hanzi">Hán tự</option>
+              <option value="phrase">Cụm từ</option>
+            </select>
+          </label>
+          <label for="direction">Chiều ôn
+            <select id="direction">
+              <option value="forward">Từ → nghĩa</option>
+              <option value="reverse">Nghĩa → từ</option>
+            </select>
+          </label>
+        </div>
         <p id="filter-status" class="muted" role="status"></p>
+      </section>
+      <section id="reader" class="panel stack study-panel" aria-label="Thẻ ngoại tuyến" hidden>
+        <div class="progress-line"><progress id="progress" aria-label="Vị trí trong bộ ôn" max="1" value="0"></progress><p class="position" id="position" aria-live="polite"></p></div>
+        <div id="card" class="flashcard" aria-live="polite">
+          <h2 id="title"></h2>
+          <div id="answer" hidden><p id="reading"></p><p id="meaning"></p></div>
+        </div>
+        <button type="button" id="reveal" aria-expanded="false" aria-controls="answer">Hiện đáp án</button>
+        <div class="nav">
+          <button type="button" id="prev" class="secondary">← Trước</button>
+          <button type="button" id="next" class="secondary">Tiếp →</button>
+        </div>
+        <small class="muted study-hint">Vuốt ngang để chuyển thẻ · Không cập nhật FSRS</small>
+      </section>
+      <div class="study-actions">
+        <button type="button" id="save-local" class="secondary" hidden disabled>Lưu toàn bộ bộ ôn hiện tại</button>
+        <p id="study-save-status" class="muted" role="status" hidden></p>
+        <div class="nav">
+          <button type="button" id="manage-toggle" class="secondary" aria-controls="management" aria-expanded="true">Ẩn quản lý bộ ôn</button>
+          <button type="button" id="clear" class="secondary" hidden>Đóng bộ ôn</button>
+        </div>
       </div>
-      <button type="button" id="clear" class="secondary" hidden>Đóng bộ ôn</button>
-    </section>
-    <section class="panel stack" aria-label="Bộ ôn đã lưu trên thiết bị">
-      <h2 class="section-title">Bộ ôn trên thiết bị</h2>
-      <p id="storage-status" role="status">Đang kiểm tra bộ ôn đã lưu…</p>
-      <button type="button" id="open-local" disabled>Mở bộ đã lưu</button>
-      <button type="button" id="save-local" class="secondary" hidden disabled>Lưu toàn bộ bộ ôn hiện tại</button>
-      <button type="button" id="delete-local" class="secondary" disabled>Xóa bộ đã lưu</button>
-      <small class="muted">Chỉ lưu từ, nghĩa và cách đọc trên trình duyệt này, không gắn với tài khoản, không đồng bộ và không mã hóa riêng. Người khác dùng cùng trình duyệt có thể mở; không lưu trên máy dùng chung. iOS có thể dọn dữ liệu, hãy giữ tệp JSON gốc.</small>
-    </section>
-    <section id="reader" class="panel stack" aria-label="Thẻ ngoại tuyến" hidden>
-      <p class="position" id="position" aria-live="polite"></p>
-      <div id="card" class="flashcard" aria-live="polite">
-        <h2 id="title"></h2>
-        <div id="answer" hidden><p id="reading"></p><p id="meaning"></p></div>
-      </div>
-      <button type="button" id="reveal" aria-expanded="false" aria-controls="answer">Hiện đáp án</button>
-      <div class="nav">
-        <button type="button" id="prev" class="secondary">← Trước</button>
-        <button type="button" id="next" class="secondary">Tiếp →</button>
-      </div>
-      <small class="muted">Vuốt ngang để chuyển thẻ. Không cập nhật tiến độ FSRS.</small>
-    </section>
-    <footer>Đóng bộ ôn chỉ xóa phiên đọc. Muốn bỏ bản đã lưu, bấm Xóa bộ đã lưu. Tệp JSON gốc không bị thay đổi.</footer>
+    </div>
+    <div id="management" class="stack">
+      <section class="panel stack" aria-label="Bộ ôn đã lưu trên thiết bị">
+        <h2 class="section-title">Bộ ôn trên thiết bị</h2>
+        <p id="storage-status" role="status">Đang kiểm tra bộ ôn đã lưu…</p>
+        <button type="button" id="open-local" disabled>Mở bộ đã lưu</button>
+        <button type="button" id="delete-local" class="secondary" disabled>Xóa bộ đã lưu</button>
+        <small class="muted">Chỉ lưu từ, nghĩa và cách đọc khi bạn chủ động lưu. Không gắn tài khoản, không đồng bộ và không mã hóa riêng. Không lưu trên máy dùng chung. Hãy giữ JSON dự phòng.</small>
+      </section>
+      <section class="panel stack" aria-label="Bộ ôn">
+        <h2 class="section-title">Mở tệp JSON</h2>
+        <label for="pack">Chọn bản sao thư viện JSON</label>
+        <input id="pack" type="file" accept=".json,application/json">
+        <p id="file-status" role="status">Xuất thư viện JSON trong Tengo trước khi mất mạng.</p>
+        <p id="error" role="alert" hidden></p>
+      </section>
+      <section class="panel stack" aria-label="Chuẩn bị ngoại tuyến">
+        <h2 class="section-title">Chuẩn bị giao diện</h2>
+        <button type="button" id="prepare">Chuẩn bị trang ngoại tuyến</button>
+        <p id="offline-status" role="status">Chuẩn bị khi có mạng, rồi lưu đường dẫn này để mở lại.</p>
+        <details id="install-guide" class="install-guide">
+          <summary>Thêm Tengo Offline vào màn hình chính</summary>
+          <p id="install-hint">Mở trang này trong Safari khi có mạng, chọn Chia sẻ → Thêm vào màn hình chính.</p>
+          <ol>
+            <li>Mở biểu tượng Tengo Offline khi vẫn có mạng, bấm Chuẩn bị trang ngoại tuyến.</li>
+            <li>Nếu chưa có bộ ôn, chọn tệp JSON và bấm lưu bộ ôn trong chính biểu tượng mới.</li>
+            <li>Thử mở khi tắt mạng trước khi đi.</li>
+          </ol>
+          <small class="muted">Bộ nhớ của biểu tượng mới có thể tách riêng với Safari hoặc Tengo chính; iOS cũng có thể dọn dữ liệu. Giữ JSON gốc.</small>
+        </details>
+      </section>
+      <footer>Đóng bộ ôn chỉ xóa phiên đọc. Muốn bỏ bản đã lưu, bấm Xóa bộ đã lưu. Tệp JSON gốc không bị thay đổi.</footer>
+    </div>
   </main>
 </body>
 </html>

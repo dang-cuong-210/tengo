@@ -6,12 +6,21 @@ test("offline reader caches only its public assets and reads a local JSON file w
   await page.getByRole("button", {name:"Chuẩn bị trang ngoại tuyến"}).click();
   await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v4")).keys()).map(req => new URL(req.url).pathname).sort());
-  expect(keys).toEqual(["/offline/index.html","/offline/pack-store.js","/offline/study.js","/offline/style.css"]);
+  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v5")).keys()).map(req => new URL(req.url).pathname).sort());
+  expect(keys).toEqual(["/offline/index.html","/offline/manifest.webmanifest","/offline/pack-store.js","/offline/study.js","/offline/style.css","/tengo-apple-touch.png","/tengo-icon-192.png","/tengo-icon-512.png"]);
   await context.setOffline(true);
   try {
     await page.reload();
     await expect(page.getByRole("heading", {name:"Ôn ngoại tuyến",exact:true})).toBeVisible();
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href","/offline/manifest.webmanifest");
+    const manifest = await page.evaluate(async () => (await fetch("/offline/manifest.webmanifest")).json());
+    expect(manifest).toMatchObject({id:"/offline/index.html",start_url:"/offline/index.html",scope:"/offline/",display:"standalone",short_name:"Tengo Offline"});
+    await expect(page.locator("#ready-indicator")).toHaveText("Giao diện sẵn sàng ngoại tuyến");
+    const guide = page.getByText("Thêm Tengo Offline vào màn hình chính",{exact:true});
+    await guide.click();
+    await expect(page.locator("#install-guide")).toHaveJSProperty("open",true);
+    await expect(page.locator("#install-guide")).toContainText("Giữ JSON gốc");
+    await guide.click();
     await expect(page.locator("#storage-status")).toHaveText("Chưa có bộ ôn đã lưu.");
     await expect(page.getByRole("button", {name:"Mở bộ đã lưu"})).toBeDisabled();
     const payload = {
@@ -28,6 +37,13 @@ test("offline reader caches only its public assets and reads a local JSON file w
     await expect(page.locator("#position")).toHaveText("1 / 2");
     await expect(page.locator("#title")).toHaveText(payload.items[0].title);
     await expect(page.locator("#card img")).toHaveCount(0);
+    await expect(page.locator("#progress")).toHaveJSProperty("value",1);
+    await expect(page.locator("#progress")).toHaveJSProperty("max",2);
+    expect(await page.evaluate(() => {
+      const card = document.getElementById("card")!.getBoundingClientRect();
+      const management = document.getElementById("management")!.getBoundingClientRect();
+      return card.top < innerHeight && card.top < management.top && document.documentElement.scrollWidth <= innerWidth;
+    })).toBe(true);
     await expect(page.locator("#answer")).toBeHidden();
     await page.getByRole("button", {name:"Hiện đáp án"}).click();
     await expect(page.locator("#meaning")).toHaveText("Văn bản");
@@ -86,6 +102,11 @@ test("offline reader caches only its public assets and reads a local JSON file w
     await page.getByRole("button", {name:"Mở bộ đã lưu"}).click();
     await expect(page.locator("#position")).toHaveText("1 / 2");
     await expect(page.locator("#title")).toHaveText(payload.items[0].title);
+    await expect(page.locator("#management")).toBeHidden();
+    const manage = page.getByRole("button",{name:"Quản lý bộ ôn",exact:true});
+    await expect(manage).toHaveAttribute("aria-expanded","false");
+    await manage.click();
+    await expect(page.locator("#management")).toBeVisible();
     await page.getByRole("button", {name:"Xóa bộ đã lưu"}).click();
     await expect(page.locator("#storage-status")).toContainText("Đã xóa bộ ôn đã lưu");
     await expect(page.getByRole("button", {name:"Mở bộ đã lưu"})).toBeDisabled();

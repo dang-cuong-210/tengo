@@ -98,7 +98,7 @@ export function SettingsPage() {
         </section>
         <section className="card stack" aria-labelledby="settings-offline-heading">
           <h2 id="settings-offline-heading">Ôn ngoại tuyến</h2>
-          <p className="muted">Xuất thư viện JSON, chuẩn bị trang ôn khi có mạng và chọn tệp trên thiết bị. Không cập nhật lịch FSRS khi ngoại tuyến.</p>
+          <p className="muted">Lưu bộ ôn từ Xuất thư viện hoặc mở tệp JSON. Có thể thêm Tengo Offline vào màn hình chính; hãy chuẩn bị và kiểm tra bộ ôn trong chính biểu tượng đó trước khi mất mạng. Không cập nhật FSRS khi ngoại tuyến.</p>
           <a className="settings-link" href="/offline/index.html">
             <Download size={20} /> Mở trang ôn ngoại tuyến <ArrowUpRight size={18} />
           </a>
