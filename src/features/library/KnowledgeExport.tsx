@@ -135,6 +135,7 @@ function ExportForm({scope, params}: {scope: ReturnType<typeof useLibraryContext
         {format === "json" ? <>
           <p>Giữ toàn bộ ví dụ, ghi chú, cấp độ, tags, chủ đề và trạng thái đã nhớ/yêu thích.</p>
           <p><Link to="/library/restore">Khôi phục bản sao JSON</Link> · <Link to="/library/history-export">Sao lưu lịch sử học FSRS</Link> riêng.</p>
+          <p>Sau khi lưu tệp JSON, <a href="/offline/index.html">mở trang ôn ngoại tuyến</a> để chuẩn bị giao diện và chọn tệp khi mất mạng.</p>
         </> : <>
           <p>CSV dùng cùng các cột với mẫu nhập Excel/CSV. Chỉ giữ ví dụ đầu tiên, không gồm phân loại hay trạng thái học. Ký tự có thể chạy công thức được thêm dấu nháy để bảo vệ khi mở Excel.</p>
           <p>Khi nhập lại, hãy chia thành tối đa 200 mục và 1 MB mỗi tệp.</p>

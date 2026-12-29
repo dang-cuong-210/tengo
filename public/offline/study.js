@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
-const CACHE = "tengo-offline-reader-v1";
+const CACHE = "tengo-offline-reader-v2";
 const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js"];
-let cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
+let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
 
 async function cacheReady() {
   const registration = await navigator.serviceWorker.getRegistration();
@@ -42,6 +42,11 @@ $("prepare").addEventListener("click", async () => {
 });
 
 const str = value => typeof value === "string" ? value.trim() : "";
+function searchKey(value) {
+  return value.normalize("NFKC").toLowerCase().normalize("NFD")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .replace(/đ/g, "d").normalize("NFC").trim().replace(/\s+/g, " ");
+}
 function readCards(value) {
   if (!value || value.format !== "tengo-knowledge-export" || value.version !== 1 ||
       !Array.isArray(value.items) || value.items.length > 3000) throw new Error("Hãy chọn bản sao thư viện JSON Tengo v1 (tối đa 3.000 mục).");
@@ -53,18 +58,24 @@ function readCards(value) {
     const meaning = str(item.meaning) || (item.kind === "grammar" ? str(a.explanation) : "");
     if (!title || title.length > 300 || !meaning || meaning.length > 10000) return [];
     const kana = [...(Array.isArray(a.onyomi) ? a.onyomi : []), ...(Array.isArray(a.kunyomi) ? a.kunyomi : [])].map(str).filter(Boolean);
-    const reading = str(a.reading) || str(a.pinyin) || kana.join(" · ");
-    return [{title, meaning, reading: reading.slice(0, 2000)}];
+    const reading = (str(a.reading) || str(a.pinyin) || kana.join(" · ")).slice(0, 2000);
+    const terms = [title, meaning, reading].map(searchKey);
+    return [{kind: item.kind, title, meaning, reading, terms}];
   });
 }
 function render() {
   const card = cards[index];
+  const reverse = $("direction").value === "reverse";
+  $("filters").hidden = !allCards.length;
+  $("clear").hidden = !allCards.length;
+  $("filter-status").textContent = allCards.length ? cards.length + " / " + allCards.length + " thẻ" +
+    (cards.length ? "" : " · Không có thẻ khớp") : "";
   $("reader").hidden = !card;
-  $("clear").hidden = !card;
+  $("card").dataset.direction = reverse ? "reverse" : "forward";
   $("position").textContent = card ? (index + 1) + " / " + cards.length : "";
-  $("title").textContent = card?.title ?? "";
+  $("title").textContent = card ? (reverse ? card.meaning : card.title) : "";
   $("reading").textContent = card?.reading ?? "";
-  $("meaning").textContent = card?.meaning ?? "";
+  $("meaning").textContent = card ? (reverse ? card.title : card.meaning) : "";
   $("answer").hidden = !revealed;
   $("reveal").textContent = revealed ? "Ẩn đáp án" : "Hiện đáp án";
   $("reveal").setAttribute("aria-expanded", String(revealed));
@@ -78,9 +89,26 @@ function move(step) {
   revealed = false;
   render();
 }
+function applyFilters() {
+  const previous = cards[index];
+  const kind = $("kind").value;
+  const term = searchKey($("search").value);
+  cards = allCards.filter(card => (kind === "all" || card.kind === kind) &&
+    (!term || card.terms.some(value => value.includes(term))));
+  index = Math.max(0, cards.indexOf(previous));
+  revealed = false;
+  render();
+}
+function resetFilters() {
+  $("search").value = "";
+  $("kind").value = "all";
+  $("direction").value = "forward";
+}
 function clearPack() {
   readToken++;
+  allCards = [];
   cards = [];
+  resetFilters();
   index = 0;
   revealed = false;
   $("pack").value = "";
@@ -93,7 +121,7 @@ $("pack").addEventListener("change", async event => {
   const token = ++readToken;
   const file = event.target.files[0];
   if (!file) { clearPack(); return; }
-  cards = []; index = 0; revealed = false; render();
+  allCards = []; cards = []; resetFilters(); index = 0; revealed = false; render();
   $("error").hidden = true;
   $("file-status").textContent = "Đang đọc tệp…";
   try {
@@ -102,9 +130,9 @@ $("pack").addEventListener("change", async event => {
     if (token !== readToken) return;
     const next = readCards(JSON.parse(text));
     if (!next.length) throw new Error("Không tìm thấy mục có từ và nghĩa/giải thích để ôn.");
-    cards = next;
-    $("file-status").textContent = cards.length + " thẻ đã sẵn sàng.";
-    render();
+    allCards = next;
+    $("file-status").textContent = allCards.length + " thẻ đã sẵn sàng.";
+    applyFilters();
   } catch (error) {
     if (token !== readToken) return;
     $("error").textContent = error instanceof SyntaxError ? "Tệp JSON không hợp lệ." : String(error?.message || "Không đọc được tệp.");
@@ -114,6 +142,9 @@ $("pack").addEventListener("change", async event => {
   }
 });
 $("clear").addEventListener("click", clearPack);
+$("search").addEventListener("input", applyFilters);
+$("kind").addEventListener("change", applyFilters);
+$("direction").addEventListener("change", () => { revealed = false; render(); });
 $("reveal").addEventListener("click", () => { revealed = !revealed; render(); });
 $("prev").addEventListener("click", () => move(-1));
 $("next").addEventListener("click", () => move(1));
