@@ -1,4 +1,4 @@
-import { searchKey, readCards, saveStudyPack, saveStudyCheckpoint, hasSavedPack, loadSavedStudy, deleteSavedPack, cacheReady, prepareReader } from "./pack-store.js";
+import { searchKey, readCards, saveStudyPack, saveStudyCheckpoint, hasSavedPack, loadSavedStudy, deleteSavedPack, listStudyHistory, saveStudySession, clearStudyHistory, cacheReady, prepareReader } from "./pack-store.js";
 const $ = id => document.getElementById(id);
 let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
 let storageReady = false, storageBusy = false, savedAvailable = false, managementExpanded = true;
@@ -7,6 +7,8 @@ const hardCards = new Set();
 // Session-only order and self-assessment; the canonical pack keeps its original order.
 let shuffledCards = null;
 const seenCards = new Set(), ratings = new Map();
+let sessionId = null, sessionDay = null, savedSessionSignature = null;
+let historyReady = false, historyBusy = false, historyRecords = [];
 let hardOnly = false, lastCardIndex = 0;
 let savedRevision = null, checkpointWrites = Promise.resolve(), checkpointSequence = 0;
 const retryHardChanges = new Map();
@@ -153,25 +155,109 @@ function shuffleCards(source) {
 function resetSession() {
   seenCards.clear();
   ratings.clear();
+  sessionId = null;
+  sessionDay = null;
+  savedSessionSignature = null;
+  showSessionSave("");
+}
+function localDay(date = new Date()) {
+  const pad = value => String(value).padStart(2, "0");
+  return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
+}
+function markSeen(card) {
+  if (!sessionDay) sessionDay = localDay();
+  seenCards.add(card);
+}
+function sessionSummary() {
+  let remembered = 0, review = 0;
+  for (const rating of ratings.values()) {
+    if (rating === "remembered") remembered++;
+    if (rating === "review") review++;
+  }
+  return {total:allCards.length, seen:seenCards.size, remembered, review};
+}
+function showSessionSave(message) {
+  $("session-save-status").textContent = message;
+  $("session-save-status").hidden = !message;
+}
+function renderHistoryControls() {
+  const summary = sessionSummary();
+  const unchanged = savedSessionSignature === JSON.stringify(summary);
+  $("save-session").disabled = !historyReady || historyBusy || !summary.seen || unchanged;
+  $("save-session").textContent = savedSessionSignature ? "Cập nhật kết quả phiên" : "Lưu kết quả phiên";
+  $("clear-history").disabled = !historyReady || historyBusy || !historyRecords.length;
+  $("confirm-clear-history").disabled = historyBusy || !historyRecords.length;
+}
+function renderHistory() {
+  const list = $("history-list");
+  const days = new Map();
+  for (const row of historyRecords) {
+    if (!days.has(row.day)) days.set(row.day, []);
+    days.get(row.day).push(row);
+  }
+  const dayLabel = key => key.split("-").reverse().join("/");
+  const children = [];
+  for (const [day, rows] of [...days].sort(([a],[b]) => b.localeCompare(a))) {
+    const li = document.createElement("li");
+    const details = document.createElement("details");
+    details.open = children.length === 0;
+    const title = document.createElement("summary");
+    title.textContent = dayLabel(day) + " · " + rows.length + " phiên";
+    const count = field => rows.reduce((sum,row) => sum + row[field], 0);
+    const total = document.createElement("p");
+    total.className = "muted";
+    total.textContent = "Lượt xem " + count("seen") + " · Nhớ " + count("remembered") + " · Chưa nhớ " + count("review");
+    const entries = document.createElement("ul");
+    entries.className = "history-sessions";
+    for (const row of rows) {
+      const entry = document.createElement("li");
+      entry.textContent = "Đã xem " + row.seen + "/" + row.total + " thẻ · Nhớ " + row.remembered + " · Chưa nhớ " + row.review;
+      entries.append(entry);
+    }
+    details.append(title, total, entries);
+    li.append(details);
+    children.push(li);
+  }
+  list.replaceChildren(...children);
+  $("history-status").textContent = historyRecords.length ? "Đã lưu " + historyRecords.length + " phiên ôn trên thiết bị." : "Chưa có phiên ôn đã lưu.";
+  renderHistoryControls();
+}
+async function inspectHistory() {
+  if (historyBusy) return;
+  if (!("indexedDB" in globalThis)) {
+    $("history-status").textContent = "Trình duyệt không hỗ trợ lưu lịch sử.";
+    return;
+  }
+  historyBusy = true;
+  renderHistoryControls();
+  try {
+    historyRecords = await listStudyHistory();
+    if (sessionId && !historyRecords.some(row => row.id === sessionId)) {
+      savedSessionSignature = null;
+      showSessionSave("");
+    }
+    historyReady = true;
+    renderHistory();
+  } catch {
+    historyReady = false;
+    $("history-status").textContent = "Không thể đọc lịch sử trên thiết bị.";
+  } finally { historyBusy = false; renderHistoryControls(); }
 }
 function renderSession(card) {
   const currentRating = ratings.get(card);
   $("rate-card").hidden = !card || !revealed;
   $("rate-remembered").setAttribute("aria-pressed", String(currentRating === "remembered"));
   $("rate-review").setAttribute("aria-pressed", String(currentRating === "review"));
-  let remembered = 0, review = 0;
-  for (const rating of ratings.values()) {
-    if (rating === "remembered") remembered++;
-    if (rating === "review") review++;
-  }
-  $("seen-count").textContent = String(seenCards.size);
+  const {seen, remembered, review} = sessionSummary();
+  $("seen-count").textContent = String(seen);
   $("remembered-count").textContent = String(remembered);
   $("review-count").textContent = String(review);
+  renderHistoryControls();
 }
 function rateCard(rating) {
   const card = cards[index];
   if (!card || !revealed) return;
-  seenCards.add(card);
+  markSeen(card);
   ratings.set(card, rating);
   renderSession(card);
 }
@@ -402,11 +488,54 @@ $("restart-study").addEventListener("click", () => {
 $("reveal").addEventListener("click", () => {
   if (!cards[index]) return;
   revealed = !revealed;
-  if (revealed) seenCards.add(cards[index]);
+  if (revealed) markSeen(cards[index]);
   render();
 });
 $("rate-remembered").addEventListener("click", () => rateCard("remembered"));
 $("rate-review").addEventListener("click", () => rateCard("review"));
+$("save-session").addEventListener("click", async () => {
+  const summary = sessionSummary(), signature = JSON.stringify(summary);
+  if (!historyReady || historyBusy || !summary.seen || signature === savedSessionSignature) return;
+  historyBusy = true;
+  renderHistoryControls();
+  let id = sessionId;
+  const day = sessionDay ?? localDay();
+  showSessionSave("Đang lưu kết quả…");
+  try {
+    id = sessionId ?? (sessionId = globalThis.crypto.randomUUID());
+    historyRecords = await saveStudySession({id, day, ...summary});
+    renderHistory();
+    if (sessionId === id) {
+      savedSessionSignature = signature;
+      showSessionSave(signature === JSON.stringify(sessionSummary()) ? "Đã lưu kết quả phiên." : "Đã lưu; có kết quả mới chưa cập nhật.");
+    }
+  } catch {
+    if (sessionId === id) showSessionSave("Chưa lưu được kết quả. Hãy thử lại.");
+  } finally { historyBusy = false; renderHistoryControls(); }
+});
+$("clear-history").addEventListener("click", () => {
+  $("history-confirm").hidden = false;
+  $("confirm-clear-history").focus();
+});
+$("cancel-clear-history").addEventListener("click", () => {
+  $("history-confirm").hidden = true;
+  $("clear-history").focus();
+});
+$("confirm-clear-history").addEventListener("click", async () => {
+  if (!historyReady || historyBusy || !historyRecords.length) return;
+  historyBusy = true;
+  renderHistoryControls();
+  try {
+    await clearStudyHistory();
+    historyRecords = [];
+    savedSessionSignature = null;
+    showSessionSave("");
+    $("history-confirm").hidden = true;
+    renderHistory();
+  } catch { $("history-status").textContent = "Chưa xóa được lịch sử. Hãy thử lại."; }
+  finally { historyBusy = false; renderHistoryControls(); }
+});
+$("history-panel").addEventListener("toggle", () => { if ($("history-panel").open) void inspectHistory(); });
 $("prev").addEventListener("click", () => move(-1));
 $("next").addEventListener("click", () => move(1));
 $("card").addEventListener("touchstart", event => {
@@ -430,3 +559,4 @@ if (navigator.standalone === true || window.matchMedia?.("(display-mode: standal
 window.addEventListener("pagehide", clearPack);
 void inspectCache();
 void inspectStoredPack();
+void inspectHistory();

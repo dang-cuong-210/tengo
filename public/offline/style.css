@@ -51,6 +51,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 #reading:empty { display: none; }
 #meaning { font-size: 19px; }
 .nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.history-panel summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 650; }
+.history-body { padding-top: 8px; }
+.history-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.history-list > li { border: 1px solid var(--line); border-radius: 10px; padding: 0 10px 8px; min-width: 0; }
+.history-list p, .history-sessions { font-size: 13px; }
+.history-sessions { margin: 6px 0 0; padding-left: 18px; }
+.history-sessions li + li { margin-top: 6px; }
 .study-actions { display: grid; gap: 8px; }
 .study-actions button { font-size: 14px; }
 .study-hint { text-align: center; font-size: 12px; }

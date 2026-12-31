@@ -6,7 +6,7 @@ test("offline reader caches only its public assets and reads a local JSON file w
   await page.getByRole("button", {name:"Chuẩn bị trang ngoại tuyến"}).click();
   await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v9")).keys()).map(req => new URL(req.url).pathname).sort());
+  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v10")).keys()).map(req => new URL(req.url).pathname).sort());
   expect(keys).toEqual(["/offline/index.html","/offline/manifest.webmanifest","/offline/pack-store.js","/offline/study.js","/offline/style.css","/tengo-apple-touch.png","/tengo-icon-192.png","/tengo-icon-512.png"]);
   await context.setOffline(true);
   try {
@@ -452,4 +452,115 @@ test("shuffle produces a stable permutation and session ratings count each revea
     await expect(page.locator("#hard-only")).toHaveText("Chỉ ôn thẻ khó (1)");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await context.setOffline(false); }
+});
+
+test("save and update session history offline, group by day, and clear history independently", async ({page, context}) => {
+  await page.setViewportSize({width:320,height:700});
+  await page.goto("/offline/index.html");
+  await page.getByRole("button",{name:"Chuẩn bị trang ngoại tuyến"}).click();
+  await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng",{timeout:20000});
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  try {
+    const items = [
+      {kind:"vocabulary",title:"便利",meaning:"Tiện lợi"},
+      {kind:"grammar",title:"〜てある",meaning:"Trạng thái"},
+    ];
+    await page.getByLabel("Chọn bản sao thư viện JSON").setInputFiles({
+      name:"history.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify({format:"tengo-knowledge-export",version:1,items})),
+    });
+    await expect(page.locator("#position")).toHaveText("1 / 2");
+    await expect(page.locator("#history-status")).toHaveText("Chưa có phiên ôn đã lưu.");
+    await expect(page.locator("#save-session")).toBeDisabled();
+    await page.locator("#reveal").click();
+    await page.locator("#rate-review").click();
+    await expect(page.locator("#history-status")).toHaveText("Chưa có phiên ôn đã lưu.");
+    await page.locator("#save-session").click();
+    await expect(page.locator("#session-save-status")).toHaveText("Đã lưu kết quả phiên.");
+    await expect(page.locator("#history-status")).toHaveText("Đã lưu 1 phiên ôn trên thiết bị.");
+    await expect(page.locator("#save-session")).toBeDisabled();
+    await page.locator("#rate-remembered").click();
+    await expect(page.locator("#save-session")).toHaveText("Cập nhật kết quả phiên");
+    await page.locator("#save-session").click();
+    await expect(page.locator("#session-save-status")).toHaveText("Đã lưu kết quả phiên.");
+    await expect(page.locator("#history-status")).toHaveText("Đã lưu 1 phiên ôn trên thiết bị.");
+    await page.locator("#history-panel > summary").click();
+    await expect(page.locator("#history-list > li")).toHaveCount(1);
+    await expect(page.locator("#history-list")).toContainText("Lượt xem 1 · Nhớ 1 · Chưa nhớ 0");
+    await page.getByRole("button",{name:"Ôn từ đầu"}).click();
+    await expect(page.locator("#seen-count")).toHaveText("0");
+    await expect(page.locator("#save-session")).toBeDisabled();
+    await page.locator("#next").click();
+    await page.locator("#reveal").click();
+    await page.locator("#rate-review").click();
+    await page.locator("#save-session").click();
+    await expect(page.locator("#history-status")).toHaveText("Đã lưu 2 phiên ôn trên thiết bị.");
+    await expect(page.locator("#history-list > li")).toHaveCount(1);
+    await expect(page.locator("#history-list")).toContainText("Lượt xem 2 · Nhớ 1 · Chưa nhớ 1");
+    await page.getByRole("button",{name:"Lưu toàn bộ bộ ôn hiện tại"}).click();
+    await expect(page.locator("#storage-status")).toHaveText("Đã lưu 2 thẻ trên thiết bị.");
+    await page.reload();
+    await expect(page.locator("#history-status")).toHaveText("Đã lưu 2 phiên ôn trên thiết bị.");
+    await page.locator("#history-panel > summary").click();
+    await expect(page.locator("#history-list")).toContainText("Lượt xem 2 · Nhớ 1 · Chưa nhớ 1");
+    await page.getByRole("button",{name:"Xóa lịch sử ôn",exact:true}).click();
+    await page.getByRole("button",{name:"Hủy",exact:true}).click();
+    await expect(page.locator("#history-status")).toHaveText("Đã lưu 2 phiên ôn trên thiết bị.");
+    await page.getByRole("button",{name:"Xóa lịch sử ôn",exact:true}).click();
+    await page.getByRole("button",{name:"Xóa lịch sử",exact:true}).click();
+    await expect(page.locator("#history-status")).toHaveText("Chưa có phiên ôn đã lưu.");
+    await page.reload();
+    await expect(page.locator("#history-status")).toHaveText("Chưa có phiên ôn đã lưu.");
+    await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
+    await expect(page.locator("#position")).toHaveText("2 / 2");
+    await expect(page.locator("#seen-count")).toHaveText("0");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await context.setOffline(false); }
+});
+
+test("session history retains only bounded aggregate records and survives pack replacement or deletion", async ({page}) => {
+  await page.goto("/offline/index.html");
+  const result = await page.evaluate(async () => {
+    const path = "/offline/pack-store.js";
+    const offline = await import(path);
+    await offline.saveStudySession({id:"first",day:"2026-12-31",total:3,seen:2,remembered:1,review:1,privateNote:"not retained"});
+    await offline.saveStudySession({id:"first",day:"2026-12-31",total:3,seen:2,remembered:2,review:0});
+    const updated = await offline.listStudyHistory();
+    let rejected = false;
+    try { await offline.saveStudySession({id:"bad",day:"2026-12-31",total:1,seen:1,remembered:2,review:0}); }
+    catch { rejected = true; }
+    const pack = JSON.stringify({format:"tengo-knowledge-export",version:1,items:[
+      {kind:"vocabulary",title:"A",meaning:"B"},
+    ]});
+    await offline.savePreparedPack(pack);
+    await offline.deleteSavedPack();
+    const afterDelete = await offline.listStudyHistory();
+    // Seed the maximum retained history, then add one new record.
+    const db = await new Promise<IDBDatabase>((resolve,reject) => {
+      const req = indexedDB.open("tengo-offline-packs-v1",1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      await new Promise<void>((resolve,reject)=>{
+        const tx = db.transaction("packs","readwrite");
+        tx.objectStore("packs").put(Array.from({length:180},(_,i)=>({
+          id:"seed-"+i,day:"2026-12-31",savedAt:i+1,total:2,seen:1,remembered:1,review:0,notes:"not retained",
+        })),"session-history");
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+    const bounded = await offline.saveStudySession({id:"latest",day:"2027-01-01",total:3,seen:2,remembered:1,review:0});
+    await offline.savePreparedPack(pack);
+    await offline.clearStudyHistory();
+    const savedPack = await offline.loadSavedPack();
+    return {updated:updated.map(({id,seen,remembered,review}: {id:string,seen:number,remembered:number,review:number})=>({id,seen,remembered,review})),
+      rejected,afterDelete:afterDelete.length,bounded:bounded.length,latest:bounded[0].id,
+      oldest:bounded[bounded.length-1].id,extraFields:bounded.some((row: {notes?:string;privateNote?:string})=>"notes" in row || "privateNote" in row),
+      cleared:(await offline.listStudyHistory()).length,packTitle:savedPack.items[0].title};
+  });
+  expect(result).toEqual({updated:[{id:"first",seen:2,remembered:2,review:0}],rejected:true,afterDelete:1,
+    bounded:180,latest:"latest",oldest:"seed-1",extraFields:false,cleared:0,packTitle:"A"});
 });

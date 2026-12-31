@@ -1,5 +1,5 @@
 // Increment this version whenever the offline reader's static assets change.
-const CACHE = "tengo-offline-reader-v9";
+const CACHE = "tengo-offline-reader-v10";
 const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js", "/offline/pack-store.js", "/offline/manifest.webmanifest", "/tengo-apple-touch.png", "/tengo-icon-192.png", "/tengo-icon-512.png"];
 
 self.addEventListener("install", event => {

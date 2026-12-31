@@ -77,7 +77,9 @@
           <div><dt>Nhớ</dt><dd id="remembered-count">0</dd></div>
           <div><dt>Chưa nhớ</dt><dd id="review-count">0</dd></div>
         </dl>
-        <small class="muted">Mỗi thẻ chỉ tính một lần; dùng mức tự đánh giá cuối cùng. Kết quả và thứ tự trộn chỉ tồn tại trong phiên, không đổi dấu khó hay FSRS.</small>
+        <button type="button" id="save-session" class="secondary" disabled>Lưu kết quả phiên</button>
+        <p id="session-save-status" class="muted" role="status" hidden></p>
+        <small class="muted">Mỗi thẻ chỉ tính một lần. Lưu kết quả trước khi đóng hoặc ôn từ đầu; thứ tự trộn không lưu. Không đổi dấu khó hay FSRS.</small>
       </section>
       <div class="study-actions">
         <button type="button" id="save-local" class="secondary" hidden disabled>Lưu toàn bộ bộ ôn hiện tại</button>
@@ -90,6 +92,22 @@
         </div>
       </div>
     </div>
+    <details id="history-panel" class="panel history-panel">
+      <summary>Lịch sử ôn trên thiết bị</summary>
+      <div class="stack history-body">
+        <p id="history-status" class="muted" role="status">Đang đọc lịch sử…</p>
+        <ul id="history-list" class="history-list"></ul>
+        <button type="button" id="clear-history" class="secondary" disabled>Xóa lịch sử ôn</button>
+        <div id="history-confirm" class="stack" hidden>
+          <p>Xóa tất cả kết quả phiên đã lưu trên thiết bị? Không ảnh hưởng bộ ôn hoặc FSRS.</p>
+          <div class="nav">
+            <button type="button" id="cancel-clear-history" class="secondary">Hủy</button>
+            <button type="button" id="confirm-clear-history">Xóa lịch sử</button>
+          </div>
+        </div>
+        <small class="muted">Tối đa 180 phiên gần nhất. Chỉ lưu số liệu, không lưu nội dung thẻ hay tài khoản. Xóa bộ ôn không xóa lịch sử này.</small>
+      </div>
+    </details>
     <div id="management" class="stack">
       <section class="panel stack" aria-label="Bộ ôn đã lưu trên thiết bị">
         <h2 class="section-title">Bộ ôn trên thiết bị</h2>

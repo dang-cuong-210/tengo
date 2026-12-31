@@ -1,6 +1,6 @@
 // Shared by the online export and standalone reader. Never save full exports.
-const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current", STATE_KEY = "study-state", HARD_KEY = "hard-state";
-const CACHE = "tengo-offline-reader-v9";
+const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current", STATE_KEY = "study-state", HARD_KEY = "hard-state", HISTORY_KEY = "session-history";
+const CACHE = "tengo-offline-reader-v10";
 const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js", "/offline/pack-store.js", "/offline/manifest.webmanifest", "/tengo-apple-touch.png", "/tengo-icon-192.png", "/tengo-icon-512.png"];
 
 const str = value => typeof value === "string" ? value.trim() : "";
@@ -175,6 +175,44 @@ export async function deleteSavedPack() {
     store.delete(STATE_KEY);
     store.delete(HARD_KEY);
   });
+}
+// Separate, opt-in aggregate history: no vocabulary, pack identity, search or FSRS data.
+const HISTORY_LIMIT = 180;
+function normalizeSession(record) {
+  if (!record || typeof record.id !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(record.id) ||
+      typeof record.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(record.day) ||
+      !Number.isSafeInteger(record.savedAt) || record.savedAt < 0) return null;
+  const {id, day, savedAt, total, seen, remembered, review} = record;
+  if (![total,seen,remembered,review].every(n => Number.isInteger(n) && n >= 0 && n <= 3000) ||
+      seen < 1 || seen > total || remembered + review > seen) return null;
+  return {id, day, savedAt, total, seen, remembered, review};
+}
+function historyFor(value) {
+  if (!Array.isArray(value)) return [];
+  const byId = new Map();
+  for (const raw of value) {
+    const record = normalizeSession(raw);
+    if (record && (!byId.has(record.id) || byId.get(record.id).savedAt < record.savedAt)) byId.set(record.id, record);
+  }
+  return [...byId.values()].sort((a,b) => b.savedAt - a.savedAt).slice(0, HISTORY_LIMIT);
+}
+export async function listStudyHistory() {
+  return historyFor(await usePackStore("readonly", store => store.get(HISTORY_KEY)));
+}
+export async function saveStudySession(summary) {
+  const session = normalizeSession({...summary, savedAt:Date.now()});
+  if (!session) throw new Error("Kết quả phiên không hợp lệ.");
+  return transact("readwrite", (store, done) => {
+    const request = store.get(HISTORY_KEY);
+    request.onsuccess = () => {
+      const next = historyFor([session, ...historyFor(request.result).filter(row => row.id !== session.id)]);
+      store.put(next, HISTORY_KEY);
+      done(next);
+    };
+  });
+}
+export async function clearStudyHistory() {
+  await usePackStore("readwrite", store => store.delete(HISTORY_KEY));
 }
 export async function cacheReady() {
   if (!globalThis.navigator?.serviceWorker || !globalThis.caches) return false;
