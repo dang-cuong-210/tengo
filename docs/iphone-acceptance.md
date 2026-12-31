@@ -49,3 +49,9 @@ Trạng thái: **CHƯA THỰC HIỆN TRÊN IPHONE THẬT**. Playwright WebKit, v
 ## Đối chiếu với tự động hóa
 
 CI chạy toàn bộ Chromium và WebKit cùng các ca mobile ở bốn chiều rộng, short viewport 500 px, IME tổng hợp, modal, retry mạng và refresh token bị từ chối. Kiểm thử bản build thật xác nhận tải route theo nhu cầu, deep link, lỗi chunk có lối tải lại và nháp vẫn khôi phục được. Thời gian bàn phím, safe area và vòng đời ứng dụng iOS vẫn cần các bước thủ công phía trên.
+
+## Ôn ngoại tuyến
+
+- [ ] Chuẩn bị trang và lưu bộ ôn QA trên Safari, thêm Tengo Offline vào màn hình chính, sau đó kiểm tra mở lại ở chế độ máy bay.
+- [ ] Đánh dấu thẻ khó, bật Chỉ ôn thẻ khó, kết hợp tìm kiếm/loại kiến thức, bỏ dấu và quay lại toàn bộ thẻ; không đổi dữ liệu FSRS hoặc bộ JSON gốc.
+- [ ] Mở lại bộ đã lưu sau khi đóng/reload: các dấu khó của phiên cũ được xóa, toàn bộ bộ ôn vẫn còn.

@@ -2,6 +2,9 @@ import { searchKey, readCards, saveCards, hasSavedPack, loadSavedPack, deleteSav
 const $ = id => document.getElementById(id);
 let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
 let storageReady = false, storageBusy = false, savedAvailable = false, managementExpanded = true;
+// Session-only marks: object identity is scoped to the current loaded pack.
+const hardCards = new Set();
+let hardOnly = false;
 
 function showReady(ready) {
   $("ready-indicator").textContent = ready ? "Giao diện sẵn sàng ngoại tuyến" : "Giao diện chưa sẵn sàng";
@@ -99,6 +102,11 @@ function render() {
   $("reveal").setAttribute("aria-expanded", String(revealed));
   $("prev").disabled = index <= 0;
   $("next").disabled = index >= cards.length - 1;
+  $("mark-hard").disabled = !card;
+  $("mark-hard").setAttribute("aria-pressed", String(Boolean(card && hardCards.has(card))));
+  $("hard-only").textContent = "Chỉ ôn thẻ khó (" + hardCards.size + ")";
+  $("hard-only").setAttribute("aria-pressed", String(hardOnly));
+  $("hard-only").disabled = !hardOnly && hardCards.size === 0;
   renderStorageButtons();
 }
 function move(step) {
@@ -113,12 +121,14 @@ function applyFilters() {
   const kind = $("kind").value;
   const term = searchKey($("search").value);
   cards = allCards.filter(card => (kind === "all" || card.kind === kind) &&
-    (!term || card.terms.some(value => value.includes(term))));
+    (!hardOnly || hardCards.has(card)) && (!term || card.terms.some(value => value.includes(term))));
   index = Math.max(0, cards.indexOf(previous));
   revealed = false;
   render();
 }
 function resetFilters() {
+  hardCards.clear();
+  hardOnly = false;
   $("search").value = "";
   $("kind").value = "all";
   $("direction").value = "forward";
@@ -217,6 +227,24 @@ $("manage-toggle").addEventListener("click", () => {
 $("clear").addEventListener("click", () => {
   clearPack();
   $("management").scrollIntoView({block:"start",behavior:"auto"});
+});
+$("hard-only").addEventListener("click", () => {
+  hardOnly = !hardOnly;
+  applyFilters();
+});
+$("mark-hard").addEventListener("click", () => {
+  const card = cards[index];
+  if (!card) return;
+  if (hardCards.has(card)) hardCards.delete(card);
+  else hardCards.add(card);
+  if (hardOnly) {
+    const previousIndex = index;
+    applyFilters();
+    if (cards.length) {
+      index = Math.min(previousIndex, cards.length - 1);
+      render();
+    } else $("hard-only").focus();
+  } else render();
 });
 $("search").addEventListener("input", applyFilters);
 $("kind").addEventListener("change", applyFilters);

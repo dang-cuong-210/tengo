@@ -6,7 +6,7 @@ test("offline reader caches only its public assets and reads a local JSON file w
   await page.getByRole("button", {name:"Chuẩn bị trang ngoại tuyến"}).click();
   await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v5")).keys()).map(req => new URL(req.url).pathname).sort());
+  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v6")).keys()).map(req => new URL(req.url).pathname).sort());
   expect(keys).toEqual(["/offline/index.html","/offline/manifest.webmanifest","/offline/pack-store.js","/offline/study.js","/offline/style.css","/tengo-apple-touch.png","/tengo-icon-192.png","/tengo-icon-512.png"]);
   await context.setOffline(true);
   try {
@@ -158,5 +158,71 @@ test("prepare a minimal review pack from an online page, then open it offline wi
     await page.getByRole("button",{name:"Hiện đáp án"}).click();
     await expect(page.locator("#meaning")).toHaveText("Quan trọng");
     await expect(page.locator("#reading")).toHaveText("たいせつ");
+  } finally { await context.setOffline(false); }
+});
+
+test("mark difficult cards in an offline session, combine filters and retry without changing the pack", async ({page, context}) => {
+  await page.setViewportSize({width:320,height:700});
+  await page.goto("/offline/index.html");
+  await page.getByRole("button",{name:"Chuẩn bị trang ngoại tuyến"}).click();
+  await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng",{timeout:20000});
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    const payload = {format:"tengo-knowledge-export",version:1,items:[
+      {kind:"vocabulary",title:"便利",meaning:"Tiện lợi"},
+      {kind:"grammar",title:"〜てある",meaning:"Trạng thái"},
+      {kind:"vocabulary",title:"大切",meaning:"Quan trọng"},
+    ]};
+    const upload = () => page.getByLabel("Chọn bản sao thư viện JSON").setInputFiles({
+      name:"review.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(payload)),
+    });
+    await upload();
+    const mark = page.getByRole("button",{name:"Đánh dấu khó",exact:true});
+    const only = page.locator("#hard-only");
+    const next = page.getByRole("button",{name:"Tiếp →"});
+    await expect(only).toBeDisabled();
+    await mark.click();
+    await expect(mark).toHaveAttribute("aria-pressed","true");
+    await expect(only).toHaveText("Chỉ ôn thẻ khó (1)");
+    await next.click();
+    await expect(mark).toHaveAttribute("aria-pressed","false");
+    await next.click();
+    await mark.click();
+    await expect(only).toHaveText("Chỉ ôn thẻ khó (2)");
+    await only.click();
+    await expect(only).toHaveAttribute("aria-pressed","true");
+    await expect(page.locator("#position")).toHaveText("2 / 2");
+    const search = page.getByLabel("Tìm thẻ",{exact:true});
+    await search.fill("tien loi");
+    await expect(page.locator("#title")).toHaveText("便利");
+    await expect(page.locator("#position")).toHaveText("1 / 1");
+    const kind = page.getByRole("combobox",{name:"Loại kiến thức",exact:true});
+    await kind.selectOption("grammar");
+    await expect(page.locator("#reader")).toBeHidden();
+    await kind.selectOption("all");
+    await search.fill("");
+    await expect(page.locator("#position")).toHaveText("1 / 2");
+    await mark.click();
+    await expect(page.locator("#title")).toHaveText("大切");
+    await expect(only).toHaveText("Chỉ ôn thẻ khó (1)");
+    await mark.click();
+    await expect(page.locator("#reader")).toBeHidden();
+    await expect(only).toBeEnabled();
+    await expect(only).toBeFocused();
+    await only.click();
+    await expect(page.locator("#position")).toHaveText("1 / 3");
+    await expect(only).toBeDisabled();
+    await mark.click();
+    await page.getByRole("button",{name:"Lưu toàn bộ bộ ôn hiện tại"}).click();
+    await expect(page.locator("#storage-status")).toHaveText("Đã lưu 3 thẻ trên thiết bị.");
+    await page.reload();
+    await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
+    await expect(page.locator("#position")).toHaveText("1 / 3");
+    await expect(only).toHaveText("Chỉ ôn thẻ khó (0)");
+    await expect(only).toBeDisabled();
+    await expect(mark).toHaveAttribute("aria-pressed","false");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await context.setOffline(false); }
 });

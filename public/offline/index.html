@@ -46,6 +46,7 @@
             </select>
           </label>
         </div>
+        <button type="button" id="hard-only" class="secondary hard-filter" aria-pressed="false" disabled>Chỉ ôn thẻ khó (0)</button>
         <p id="filter-status" class="muted" role="status"></p>
       </section>
       <section id="reader" class="panel stack study-panel" aria-label="Thẻ ngoại tuyến" hidden>
@@ -59,7 +60,8 @@
           <button type="button" id="prev" class="secondary">← Trước</button>
           <button type="button" id="next" class="secondary">Tiếp →</button>
         </div>
-        <small class="muted study-hint">Vuốt ngang để chuyển thẻ · Không cập nhật FSRS</small>
+        <button type="button" id="mark-hard" class="secondary" aria-pressed="false">Đánh dấu khó</button>
+        <small class="muted study-hint">Vuốt ngang để chuyển thẻ · Thẻ khó chỉ lưu trong phiên ôn, không cập nhật FSRS</small>
       </section>
       <div class="study-actions">
         <button type="button" id="save-local" class="secondary" hidden disabled>Lưu toàn bộ bộ ôn hiện tại</button>

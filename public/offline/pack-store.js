@@ -1,6 +1,6 @@
 // Shared by the online export and standalone reader. Never save full exports.
 const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current";
-const CACHE = "tengo-offline-reader-v5";
+const CACHE = "tengo-offline-reader-v6";
 const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js", "/offline/pack-store.js", "/offline/manifest.webmanifest", "/tengo-apple-touch.png", "/tengo-icon-192.png", "/tengo-icon-512.png"];
 
 const str = value => typeof value === "string" ? value.trim() : "";
