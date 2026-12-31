@@ -4,6 +4,9 @@ let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gestu
 let storageReady = false, storageBusy = false, savedAvailable = false, managementExpanded = true;
 // Object identity stays local to a session; persist only original card indexes for saved packs.
 const hardCards = new Set();
+// Session-only order and self-assessment; the canonical pack keeps its original order.
+let shuffledCards = null;
+const seenCards = new Set(), ratings = new Map();
 let hardOnly = false, lastCardIndex = 0;
 let savedRevision = null, checkpointWrites = Promise.resolve(), checkpointSequence = 0;
 const retryHardChanges = new Map();
@@ -135,6 +138,43 @@ function focusStudy() {
   $("study-area").focus({preventScroll:true});
   $("study-area").scrollIntoView({block:"start", behavior:"auto"});
 }
+function shuffleCards(source) {
+  const result = [...source];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  // Make the order change observable even if the random permutation equals the source.
+  if (result.length > 1 && result.every((card, i) => card === source[i])) {
+    result.push(result.shift());
+  }
+  return result;
+}
+function resetSession() {
+  seenCards.clear();
+  ratings.clear();
+}
+function renderSession(card) {
+  const currentRating = ratings.get(card);
+  $("rate-card").hidden = !card || !revealed;
+  $("rate-remembered").setAttribute("aria-pressed", String(currentRating === "remembered"));
+  $("rate-review").setAttribute("aria-pressed", String(currentRating === "review"));
+  let remembered = 0, review = 0;
+  for (const rating of ratings.values()) {
+    if (rating === "remembered") remembered++;
+    if (rating === "review") review++;
+  }
+  $("seen-count").textContent = String(seenCards.size);
+  $("remembered-count").textContent = String(remembered);
+  $("review-count").textContent = String(review);
+}
+function rateCard(rating) {
+  const card = cards[index];
+  if (!card || !revealed) return;
+  seenCards.add(card);
+  ratings.set(card, rating);
+  renderSession(card);
+}
 function render() {
   const card = cards[index];
   const reverse = $("direction").value === "reverse";
@@ -166,6 +206,9 @@ function render() {
   $("hard-only").textContent = "Chỉ ôn thẻ khó (" + hardCards.size + ")";
   $("hard-only").setAttribute("aria-pressed", String(hardOnly));
   $("hard-only").disabled = !hardOnly && hardCards.size === 0;
+  $("shuffle").disabled = allCards.length < 2;
+  $("shuffle").setAttribute("aria-pressed", String(Boolean(shuffledCards)));
+  renderSession(card);
   renderStorageButtons();
 }
 function move(step) {
@@ -180,13 +223,15 @@ function applyFilters() {
   const previous = cards[index];
   const kind = $("kind").value;
   const term = searchKey($("search").value);
-  cards = allCards.filter(card => (kind === "all" || card.kind === kind) &&
+  cards = (shuffledCards ?? allCards).filter(card => (kind === "all" || card.kind === kind) &&
     (!hardOnly || hardCards.has(card)) && (!term || card.terms.some(value => value.includes(term))));
   index = Math.max(0, cards.indexOf(previous));
   revealed = false;
   render();
 }
 function resetFilters() {
+  shuffledCards = null;
+  resetSession();
   hardCards.clear();
   hardOnly = false;
   lastCardIndex = 0;
@@ -314,6 +359,14 @@ $("hard-only").addEventListener("click", () => {
   applyFilters();
   rememberPosition();
 });
+$("shuffle").addEventListener("click", () => {
+  if (allCards.length < 2) return;
+  shuffledCards = shuffledCards ? null : shuffleCards(allCards);
+  cards = [];
+  index = 0;
+  applyFilters();
+  rememberPosition();
+});
 $("mark-hard").addEventListener("click", () => {
   const card = cards[index];
   if (!card) return;
@@ -335,6 +388,8 @@ $("search").addEventListener("input", () => { applyFilters(); rememberPosition()
 $("kind").addEventListener("change", () => { applyFilters(); rememberPosition(); });
 $("direction").addEventListener("change", () => { revealed = false; render(); rememberPosition(); });
 $("restart-study").addEventListener("click", () => {
+  resetSession();
+  if (shuffledCards) shuffledCards = shuffleCards(allCards);
   $("search").value = "";
   $("kind").value = "all";
   hardOnly = false;
@@ -344,7 +399,14 @@ $("restart-study").addEventListener("click", () => {
   rememberPosition();
   focusStudy();
 });
-$("reveal").addEventListener("click", () => { revealed = !revealed; render(); });
+$("reveal").addEventListener("click", () => {
+  if (!cards[index]) return;
+  revealed = !revealed;
+  if (revealed) seenCards.add(cards[index]);
+  render();
+});
+$("rate-remembered").addEventListener("click", () => rateCard("remembered"));
+$("rate-review").addEventListener("click", () => rateCard("review"));
 $("prev").addEventListener("click", () => move(-1));
 $("next").addEventListener("click", () => move(1));
 $("card").addEventListener("touchstart", event => {

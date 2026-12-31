@@ -46,7 +46,10 @@
             </select>
           </label>
         </div>
-        <button type="button" id="hard-only" class="secondary hard-filter" aria-pressed="false" disabled>Chỉ ôn thẻ khó (0)</button>
+        <div class="nav filter-actions">
+          <button type="button" id="hard-only" class="secondary hard-filter" aria-pressed="false" disabled>Chỉ ôn thẻ khó (0)</button>
+          <button type="button" id="shuffle" class="secondary hard-filter" aria-pressed="false" disabled>Trộn thẻ</button>
+        </div>
         <p id="filter-status" class="muted" role="status"></p>
       </section>
       <section id="reader" class="panel stack study-panel" aria-label="Thẻ ngoại tuyến" hidden>
@@ -56,12 +59,25 @@
           <div id="answer" hidden><p id="reading"></p><p id="meaning"></p></div>
         </div>
         <button type="button" id="reveal" aria-expanded="false" aria-controls="answer">Hiện đáp án</button>
+        <div id="rate-card" class="nav" role="group" aria-label="Tự đánh giá thẻ này" hidden>
+          <button type="button" id="rate-remembered" class="secondary" aria-pressed="false">Nhớ</button>
+          <button type="button" id="rate-review" class="secondary" aria-pressed="false">Chưa nhớ</button>
+        </div>
         <div class="nav">
           <button type="button" id="prev" class="secondary">← Trước</button>
           <button type="button" id="next" class="secondary">Tiếp →</button>
         </div>
         <button type="button" id="mark-hard" class="secondary" aria-pressed="false">Đánh dấu khó</button>
         <small class="muted study-hint">Vuốt ngang để chuyển thẻ · Thẻ khó được lưu cùng bộ ôn đã lưu · Không cập nhật FSRS</small>
+      </section>
+      <section class="panel stack compact" aria-label="Kết quả phiên ôn">
+        <h2 class="section-title">Phiên ôn này</h2>
+        <dl class="session-stats" role="status" aria-live="polite">
+          <div><dt>Đã xem</dt><dd id="seen-count">0</dd></div>
+          <div><dt>Nhớ</dt><dd id="remembered-count">0</dd></div>
+          <div><dt>Chưa nhớ</dt><dd id="review-count">0</dd></div>
+        </dl>
+        <small class="muted">Mỗi thẻ chỉ tính một lần; dùng mức tự đánh giá cuối cùng. Kết quả và thứ tự trộn chỉ tồn tại trong phiên, không đổi dấu khó hay FSRS.</small>
       </section>
       <div class="study-actions">
         <button type="button" id="save-local" class="secondary" hidden disabled>Lưu toàn bộ bộ ôn hiện tại</button>

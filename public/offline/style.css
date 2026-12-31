@@ -23,6 +23,12 @@ button { padding: 10px 12px; color: var(--on-accent); background: var(--accent);
 button.secondary { background: transparent; color: var(--ink); border-color: var(--line); }
 button.secondary[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .hard-filter { font-size: 14px; }
+.filter-actions { gap: 8px; }
+.session-stats { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.session-stats > div { padding: 8px 5px; text-align: center; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.session-stats dt { color: var(--muted); font-size: 12px; }
+.session-stats dd { margin: 0; font-size: 23px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#rate-remembered[aria-pressed=true], #rate-review[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--on-accent); }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 input[type=file] { width: 100%; min-width: 0; }

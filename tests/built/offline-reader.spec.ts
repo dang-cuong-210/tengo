@@ -6,7 +6,7 @@ test("offline reader caches only its public assets and reads a local JSON file w
   await page.getByRole("button", {name:"Chuẩn bị trang ngoại tuyến"}).click();
   await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v8")).keys()).map(req => new URL(req.url).pathname).sort());
+  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v9")).keys()).map(req => new URL(req.url).pathname).sort());
   expect(keys).toEqual(["/offline/index.html","/offline/manifest.webmanifest","/offline/pack-store.js","/offline/study.js","/offline/style.css","/tengo-apple-touch.png","/tengo-icon-192.png","/tengo-icon-512.png"]);
   await context.setOffline(true);
   try {
@@ -355,4 +355,101 @@ test("difficult marks merge without being overwritten by navigation and reset on
       stale,replaced:replaced.hardIndexes,missing};
   });
   expect(result).toEqual({initial:[1],merged:[0,1],removed:[],stale:false,replaced:[],missing:null});
+});
+
+test("shuffle produces a stable permutation and session ratings count each revealed card once", async ({page, context}) => {
+  await page.setViewportSize({width:320,height:700});
+  await page.goto("/offline/index.html");
+  await page.getByRole("button",{name:"Chuẩn bị trang ngoại tuyến"}).click();
+  await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng",{timeout:20000});
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  try {
+    const items = [
+      {kind:"vocabulary",title:"便利",meaning:"Tiện lợi"},
+      {kind:"grammar",title:"〜てある",meaning:"Trạng thái"},
+      {kind:"vocabulary",title:"大切",meaning:"Quan trọng"},
+      {kind:"kanji",title:"本",meaning:"Sách"},
+    ];
+    await page.getByLabel("Chọn bản sao thư viện JSON").setInputFiles({
+      name:"shuffle.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify({format:"tengo-knowledge-export",version:1,items})),
+    });
+    await expect(page.locator("#position")).toHaveText("1 / 4");
+    const title = page.locator("#title");
+    const shuffle = page.getByRole("button",{name:"Trộn thẻ",exact:true});
+    const remember = page.getByRole("button",{name:"Nhớ",exact:true});
+    const review = page.getByRole("button",{name:"Chưa nhớ",exact:true});
+    const reveal = page.locator("#reveal"), next = page.locator("#next"), prev = page.locator("#prev");
+    await expect(page.locator("#rate-card")).toBeHidden();
+    await expect(page.locator("#seen-count")).toHaveText("0");
+    await reveal.click();
+    await expect(page.locator("#rate-card")).toBeVisible();
+    await review.click();
+    await expect(review).toHaveAttribute("aria-pressed","true");
+    await expect(page.locator("#review-count")).toHaveText("1");
+    await remember.click();
+    await expect(remember).toHaveAttribute("aria-pressed","true");
+    await expect(review).toHaveAttribute("aria-pressed","false");
+    await expect(page.locator("#remembered-count")).toHaveText("1");
+    await expect(page.locator("#review-count")).toHaveText("0");
+    await reveal.click();
+    await reveal.click();
+    await expect(page.locator("#seen-count")).toHaveText("1");
+    await expect(page.locator("#hard-only")).toHaveText("Chỉ ôn thẻ khó (0)");
+    await page.getByRole("button",{name:"Đánh dấu khó",exact:true}).click();
+    await next.click();
+    await expect(page.locator("#rate-card")).toBeHidden();
+    await reveal.click();
+    await review.click();
+    await expect(page.locator("#seen-count")).toHaveText("2");
+    await expect(page.locator("#remembered-count")).toHaveText("1");
+    await expect(page.locator("#review-count")).toHaveText("1");
+    await shuffle.click();
+    await expect(shuffle).toHaveAttribute("aria-pressed","true");
+    await expect(page.locator("#position")).toHaveText("1 / 4");
+    const order = [];
+    for(let i=0;i<items.length;i++){
+      order.push(await title.innerText());
+      if(i+1<items.length) await next.click();
+    }
+    expect([...order].sort()).toEqual(items.map(item=>item.title).sort());
+    expect(order).not.toEqual(items.map(item=>item.title));
+    await expect(next).toBeDisabled();
+    const kind = page.getByRole("combobox",{name:"Loại kiến thức",exact:true});
+    await kind.selectOption("vocabulary");
+    if(await prev.isEnabled()) await prev.click();
+    const vocabularyOrder = order.filter(value=>value==="便利" || value==="大切");
+    await expect(title).toHaveText(vocabularyOrder[0]);
+    await next.click();
+    await expect(title).toHaveText(vocabularyOrder[1]);
+    await expect(page.locator("#seen-count")).toHaveText("2");
+    await kind.selectOption("all");
+    await shuffle.click();
+    await expect(shuffle).toHaveAttribute("aria-pressed","false");
+    await expect(title).toHaveText("便利");
+    await expect(page.locator("#position")).toHaveText("1 / 4");
+    await shuffle.click();
+    await page.getByRole("button",{name:"Ôn từ đầu"}).click();
+    await expect(shuffle).toHaveAttribute("aria-pressed","true");
+    await expect(page.locator("#seen-count")).toHaveText("0");
+    await expect(page.locator("#remembered-count")).toHaveText("0");
+    await expect(page.locator("#review-count")).toHaveText("0");
+    await expect(page.locator("#hard-only")).toHaveText("Chỉ ôn thẻ khó (1)");
+    await next.click();
+    const selected = await title.innerText();
+    await reveal.click();
+    await review.click();
+    await page.getByRole("button",{name:"Lưu toàn bộ bộ ôn hiện tại"}).click();
+    await expect(page.locator("#resume-status")).toHaveText("Đã lưu vị trí và thẻ khó trên thiết bị.");
+    await page.reload();
+    await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
+    await expect(title).toHaveText(selected);
+    await expect(page.locator("#position")).toHaveText((items.findIndex(item=>item.title===selected)+1)+" / 4");
+    await expect(shuffle).toHaveAttribute("aria-pressed","false");
+    await expect(page.locator("#seen-count")).toHaveText("0");
+    await expect(page.locator("#review-count")).toHaveText("0");
+    await expect(page.locator("#hard-only")).toHaveText("Chỉ ôn thẻ khó (1)");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await context.setOffline(false); }
 });

@@ -59,3 +59,5 @@ CI chạy toàn bộ Chromium và WebKit cùng các ca mobile ở bốn chiều 
 - [ ] Với bộ ôn đã lưu, chuyển thẻ và đổi chiều ôn, đợi thông báo đã lưu vị trí, đóng và mở lại ở chế độ máy bay: đúng thẻ gốc, đúng chiều ôn, đáp án ẩn, tìm kiếm đặt lại, dấu khó được khôi phục. Thử Ôn từ đầu, thay bộ và xóa bộ; vị trí cũ không được áp dụng sang bộ khác.
 
 - [ ] Đánh dấu nhiều thẻ, đóng và mở lại bộ đã lưu trong chế độ máy bay, lọc riêng thẻ khó. Bỏ dấu thẻ khó cuối cùng khi bộ lọc đang bật; sau khi mở lại, số thẻ khó phải bằng 0. Thay hoặc xóa bộ phải xóa dấu liên quan.
+
+- [ ] Trộn thẻ, đi hết bộ và xác nhận mỗi thẻ xuất hiện đúng một lần; tìm kiếm/loại/thẻ khó không làm trộn lại thứ tự. Tắt trộn để trở về thứ tự gốc. Tự đánh giá sau khi xem đáp án; đánh giá lại một thẻ chỉ thay kết quả cũ. Ôn từ đầu hoặc đóng bộ xóa thống kê phiên, không xóa dấu khó và không đổi FSRS. Mở lại bộ đã lưu khôi phục đúng thẻ theo thứ tự gốc.
