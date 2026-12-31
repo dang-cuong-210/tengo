@@ -6,7 +6,7 @@ test("offline reader caches only its public assets and reads a local JSON file w
   await page.getByRole("button", {name:"Chuẩn bị trang ngoại tuyến"}).click();
   await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v6")).keys()).map(req => new URL(req.url).pathname).sort());
+  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v7")).keys()).map(req => new URL(req.url).pathname).sort());
   expect(keys).toEqual(["/offline/index.html","/offline/manifest.webmanifest","/offline/pack-store.js","/offline/study.js","/offline/style.css","/tengo-apple-touch.png","/tengo-icon-192.png","/tengo-icon-512.png"]);
   await context.setOffline(true);
   try {
@@ -89,7 +89,7 @@ test("offline reader caches only its public assets and reads a local JSON file w
         });
       } finally { db.close(); }
     });
-    expect(stored).toEqual({format:"tengo-knowledge-export",version:1,items:[
+    expect(stored).toEqual({format:"tengo-knowledge-export",version:1,offlineRevision:expect.any(String),items:[
       {kind:"vocabulary",title:payload.items[0].title,meaning:"Văn bản",attributes:{reading:"test"}},
       {kind:"grammar",title:"〜てある",meaning:"Trạng thái sau hành động",attributes:{reading:""}},
     ]});
@@ -100,8 +100,8 @@ test("offline reader caches only its public assets and reads a local JSON file w
     await expect(page.locator("#storage-status")).toHaveText("Có một bộ ôn đã lưu trên thiết bị.");
     await expect(page.locator("#reader")).toBeHidden();
     await page.getByRole("button", {name:"Mở bộ đã lưu"}).click();
-    await expect(page.locator("#position")).toHaveText("1 / 2");
-    await expect(page.locator("#title")).toHaveText(payload.items[0].title);
+    await expect(page.locator("#position")).toHaveText("2 / 2");
+    await expect(page.locator("#title")).toHaveText("〜てある");
     await expect(page.locator("#management")).toBeHidden();
     const manage = page.getByRole("button",{name:"Quản lý bộ ôn",exact:true});
     await expect(manage).toHaveAttribute("aria-expanded","false");
@@ -225,4 +225,94 @@ test("mark difficult cards in an offline session, combine filters and retry with
     await expect(mark).toHaveAttribute("aria-pressed","false");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await context.setOffline(false); }
+});
+
+test("saved offline reader resumes the original card and direction, and restarts on demand", async ({page, context}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/offline/index.html");
+  await page.getByRole("button",{name:"Chuẩn bị trang ngoại tuyến"}).click();
+  await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng",{timeout:20000});
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  try {
+    const payload = {format:"tengo-knowledge-export",version:1,items:[
+      {kind:"vocabulary",title:"便利",meaning:"Tiện lợi"},
+      {kind:"grammar",title:"〜てある",meaning:"Trạng thái"},
+      {kind:"vocabulary",title:"大切",meaning:"Quan trọng"},
+    ]};
+    await page.getByLabel("Chọn bản sao thư viện JSON").setInputFiles({
+      name:"resume.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(payload)),
+    });
+    await expect(page.locator("#position")).toHaveText("1 / 3");
+    await page.getByRole("button",{name:"Lưu toàn bộ bộ ôn hiện tại"}).click();
+    await expect(page.locator("#storage-status")).toHaveText("Đã lưu 3 thẻ trên thiết bị.");
+    const search = page.getByLabel("Tìm thẻ",{exact:true});
+    const direction = page.getByRole("combobox",{name:"Chiều ôn",exact:true});
+    await search.fill("quan trong");
+    await direction.selectOption("reverse");
+    await expect(page.locator("#position")).toHaveText("1 / 1");
+    await page.getByRole("button",{name:"Đánh dấu khó",exact:true}).click();
+    await page.getByRole("button",{name:"Hiện đáp án"}).click();
+    await expect(page.locator("#resume-status")).toHaveText("Đã lưu vị trí ôn trên thiết bị.");
+    await page.reload();
+    await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
+    await expect(page.locator("#position")).toHaveText("3 / 3");
+    await expect(page.locator("#title")).toHaveText("Quan trọng");
+    await expect(direction).toHaveValue("reverse");
+    await expect(search).toBeEmpty();
+    await expect(page.locator("#answer")).toBeHidden();
+    await expect(page.getByRole("button",{name:"Đánh dấu khó",exact:true})).toHaveAttribute("aria-pressed","false");
+    await expect(page.locator("#resume-status")).toHaveText("Đã khôi phục vị trí 3 / 3.");
+    await page.getByRole("button",{name:"Ôn từ đầu"}).click();
+    await expect(page.locator("#position")).toHaveText("1 / 3");
+    await expect(page.locator("#title")).toHaveText("Tiện lợi");
+    await expect(page.locator("#resume-status")).toHaveText("Đã lưu vị trí ôn trên thiết bị.");
+    await page.getByRole("button",{name:"Đóng bộ ôn"}).click();
+    await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
+    await expect(page.locator("#position")).toHaveText("1 / 3");
+    await expect(direction).toHaveValue("reverse");
+  } finally { await context.setOffline(false); }
+});
+
+test("checkpoint revision prevents stale writes after replacement or deletion and upgrades a legacy pack", async ({page}) => {
+  await page.goto("/offline/index.html");
+  const result = await page.evaluate(async () => {
+    const path = "/offline/pack-store.js";
+    const offline = await import(path);
+    const pack = (titles: string[]) => ({format:"tengo-knowledge-export",version:1,
+      items:titles.map(title=>({kind:"vocabulary",title,meaning:"Nghĩa"}))});
+    await offline.savePreparedPack(JSON.stringify(pack(["A","B"])));
+    const first = await offline.loadSavedStudy();
+    await offline.saveStudyCheckpoint(first.revision,{cardIndex:1,direction:"reverse"});
+    const resumed = await offline.loadSavedStudy();
+    await offline.savePreparedPack(JSON.stringify(pack(["C","D"])));
+    const staleReplacement = await offline.saveStudyCheckpoint(first.revision,{cardIndex:1,direction:"reverse"});
+    const replacement = await offline.loadSavedStudy();
+    await offline.deleteSavedPack();
+    const staleDeletion = await offline.saveStudyCheckpoint(replacement.revision,{cardIndex:1,direction:"reverse"});
+    const missing = await offline.loadSavedStudy();
+    // Simulate a v6 pack, with a stale state left by an older reader.
+    const db = await new Promise<IDBDatabase>((resolve,reject) => {
+      const req = indexedDB.open("tengo-offline-packs-v1",1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      await new Promise<void>((resolve,reject)=>{
+        const tx = db.transaction("packs","readwrite");
+        tx.objectStore("packs").put(pack(["E","F"]),"current");
+        tx.objectStore("packs").put({revision:"old",count:2,cardIndex:1,direction:"reverse"},"study-state");
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+    const migrated = await offline.loadSavedStudy();
+    const persisted = await offline.loadSavedStudy();
+    return {resumed:resumed.checkpoint,staleReplacement,afterReplacement:replacement.checkpoint,
+      staleDeletion,missing,legacy:migrated.checkpoint,legacyTitle:migrated.pack.items[0].title,
+      stableLegacyRevision:migrated.revision===persisted.revision};
+  });
+  expect(result).toEqual({resumed:{cardIndex:1,direction:"reverse"},staleReplacement:false,
+    afterReplacement:{cardIndex:0,direction:"forward"},staleDeletion:false,missing:null,
+    legacy:{cardIndex:0,direction:"forward"},legacyTitle:"E",stableLegacyRevision:true});
 });

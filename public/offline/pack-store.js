@@ -1,6 +1,6 @@
 // Shared by the online export and standalone reader. Never save full exports.
-const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current";
-const CACHE = "tengo-offline-reader-v6";
+const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current", STATE_KEY = "study-state";
+const CACHE = "tengo-offline-reader-v7";
 const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js", "/offline/pack-store.js", "/offline/manifest.webmanifest", "/tengo-apple-touch.png", "/tengo-icon-192.png", "/tengo-icon-512.png"];
 
 const str = value => typeof value === "string" ? value.trim() : "";
@@ -48,24 +48,52 @@ function openPackDb() {
     };
   });
 }
-async function usePackStore(mode, operation) {
+async function transact(mode, operation) {
   const db = await openPackDb();
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(PACK_STORE, mode);
-      const request = operation(tx.objectStore(PACK_STORE));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onerror = () => reject(tx.error || request.error);
+      let result;
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error || new Error("Storage error"));
       tx.onabort = () => reject(tx.error || new Error("Storage aborted"));
+      operation(tx.objectStore(PACK_STORE), value => { result = value; });
     });
   } finally { db.close(); }
 }
-
-export async function saveCards(cards) {
+function usePackStore(mode, operation) {
+  return transact(mode, (store, done) => {
+    const request = operation(store);
+    request.onsuccess = () => done(request.result);
+  });
+}
+function checkpointFor(value, count) {
+  return {
+    cardIndex: Number.isInteger(value?.cardIndex) && value.cardIndex >= 0 && value.cardIndex < count ? value.cardIndex : 0,
+    direction: value?.direction === "reverse" ? "reverse" : "forward",
+  };
+}
+function publicPack(record) {
+  if (!record) return record;
+  const {format, version, items} = record;
+  return {format, version, items};
+}
+// Store only a random revision, position and direction; never persist the search,
+// difficult marks or revealed answer. A replacement invalidates every old reader.
+export async function saveStudyPack(cards, position) {
   if (!cards.length || cards.length > 3000) throw new Error("Không có thẻ phù hợp để lưu.");
   const pack = packForDevice(cards);
-  await usePackStore("readwrite", store => store.put(pack, PACK_KEY));
-  return pack.items.length;
+  const revision = globalThis.crypto.randomUUID();
+  const count = pack.items.length;
+  const checkpoint = checkpointFor(position, count);
+  await transact("readwrite", store => {
+    store.put({...pack, offlineRevision: revision}, PACK_KEY);
+    store.put({revision, count, ...checkpoint}, STATE_KEY);
+  });
+  return {count, revision};
+}
+export async function saveCards(cards) {
+  return (await saveStudyPack(cards)).count;
 }
 export async function savePreparedPack(text) {
   if (typeof text !== "string" || new globalThis.TextEncoder().encode(text).byteLength > 10 * 1024 * 1024) {
@@ -77,10 +105,46 @@ export async function hasSavedPack() {
   return (await usePackStore("readonly", store => store.count(PACK_KEY))) > 0;
 }
 export async function loadSavedPack() {
-  return usePackStore("readonly", store => store.get(PACK_KEY));
+  return publicPack(await usePackStore("readonly", store => store.get(PACK_KEY)));
+}
+export async function loadSavedStudy() {
+  return transact("readwrite", (store, done) => {
+    const request = store.get(PACK_KEY);
+    request.onsuccess = () => {
+      const record = request.result;
+      if (!record) { store.delete(STATE_KEY); done(null); return; }
+      const pack = publicPack(record);
+      const count = Array.isArray(pack.items) ? pack.items.length : 0;
+      const revision = typeof record.offlineRevision === "string" && record.offlineRevision
+        ? record.offlineRevision : globalThis.crypto.randomUUID();
+      const state = store.get(STATE_KEY);
+      state.onsuccess = () => {
+        const valid = state.result?.revision === revision && state.result?.count === count;
+        const checkpoint = checkpointFor(valid ? state.result : null, count);
+        // A v6 pack has no revision; upgrade in place, preserving all cards.
+        if (revision !== record.offlineRevision) store.put({...pack, offlineRevision:revision}, PACK_KEY);
+        if (!valid) store.put({revision, count, ...checkpoint}, STATE_KEY);
+        done({pack, revision, checkpoint});
+      };
+    };
+  });
+}
+export async function saveStudyCheckpoint(revision, position) {
+  return transact("readwrite", (store, done) => {
+    const request = store.get(STATE_KEY);
+    request.onsuccess = () => {
+      const current = request.result;
+      if (!current || current.revision !== revision) { done(false); return; }
+      store.put({revision, count:current.count, ...checkpointFor(position, current.count)}, STATE_KEY);
+      done(true);
+    };
+  });
 }
 export async function deleteSavedPack() {
-  await usePackStore("readwrite", store => store.delete(PACK_KEY));
+  await transact("readwrite", store => {
+    store.delete(PACK_KEY);
+    store.delete(STATE_KEY);
+  });
 }
 export async function cacheReady() {
   if (!globalThis.navigator?.serviceWorker || !globalThis.caches) return false;

@@ -1,10 +1,11 @@
-import { searchKey, readCards, saveCards, hasSavedPack, loadSavedPack, deleteSavedPack, cacheReady, prepareReader } from "./pack-store.js";
+import { searchKey, readCards, saveStudyPack, saveStudyCheckpoint, hasSavedPack, loadSavedStudy, deleteSavedPack, cacheReady, prepareReader } from "./pack-store.js";
 const $ = id => document.getElementById(id);
 let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
 let storageReady = false, storageBusy = false, savedAvailable = false, managementExpanded = true;
 // Session-only marks: object identity is scoped to the current loaded pack.
 const hardCards = new Set();
 let hardOnly = false;
+let savedRevision = null, checkpointWrites = Promise.resolve(), checkpointSequence = 0;
 
 function showReady(ready) {
   $("ready-indicator").textContent = ready ? "Giao diện sẵn sàng ngoại tuyến" : "Giao diện chưa sẵn sàng";
@@ -72,6 +73,40 @@ function showStudySave(message) {
   $("study-save-status").textContent = message;
   $("study-save-status").hidden = !message;
 }
+function showResumeStatus(message) {
+  $("resume-status").textContent = message;
+  $("resume-status").hidden = !message;
+}
+function currentCheckpoint() {
+  const cardIndex = allCards.indexOf(cards[index]);
+  return cardIndex < 0 ? null : {cardIndex, direction: $("direction").value};
+}
+function rememberPosition() {
+  const revision = savedRevision, position = currentCheckpoint(), token = readToken;
+  if (!revision || !position) return;
+  const sequence = ++checkpointSequence;
+  showResumeStatus("Đang lưu vị trí…");
+  // Queue writes so quick taps cannot complete out of order. The store verifies
+  // the revision before writing, even if another window replaces or deletes it.
+  checkpointWrites = checkpointWrites.then(async () => {
+    const saved = await saveStudyCheckpoint(revision, position);
+    if (savedRevision !== revision || token !== readToken) return;
+    if (!saved) {
+      savedRevision = null;
+      showResumeStatus("Bộ đã lưu đã thay đổi. Mở lại bộ đã lưu để tiếp tục lưu vị trí.");
+    } else if (sequence === checkpointSequence) {
+      showResumeStatus("Đã lưu vị trí ôn trên thiết bị.");
+    }
+  }).catch(() => {
+    if (savedRevision === revision && token === readToken && sequence === checkpointSequence) {
+      showResumeStatus("Chưa lưu được vị trí. Hãy thử chuyển thẻ lại.");
+    }
+  });
+}
+function detachSavedStudy() {
+  savedRevision = null;
+  showResumeStatus("");
+}
 function focusStudy() {
   $("study-area").focus({preventScroll:true});
   $("study-area").scrollIntoView({block:"start", behavior:"auto"});
@@ -115,6 +150,7 @@ function move(step) {
   index = next;
   revealed = false;
   render();
+  rememberPosition();
 }
 function applyFilters() {
   const previous = cards[index];
@@ -135,6 +171,7 @@ function resetFilters() {
 }
 function clearPack() {
   readToken++;
+  detachSavedStudy();
   managementExpanded = true;
   showStudySave("");
   allCards = [];
@@ -152,6 +189,7 @@ $("pack").addEventListener("change", async event => {
   const token = ++readToken;
   const file = event.target.files[0];
   if (!file) { clearPack(); return; }
+  detachSavedStudy();
   managementExpanded = true;
   showStudySave("");
   allCards = []; cards = []; resetFilters(); index = 0; revealed = false; render();
@@ -177,38 +215,52 @@ $("pack").addEventListener("change", async event => {
 });
 $("save-local").addEventListener("click", () => {
   if (!allCards.length) return;
-  const token = readToken;
+  const token = readToken, snapshot = allCards, position = currentCheckpoint();
   void runStorage(async () => {
     showStudySave("Đang lưu bộ ôn…");
-    const count = await saveCards(allCards);
+    await checkpointWrites;
+    const {count, revision} = await saveStudyPack(snapshot, position);
     savedAvailable = true;
     const message = "Đã lưu " + count + " thẻ trên thiết bị.";
     $("storage-status").textContent = message;
-    if (token === readToken && allCards.length) showStudySave(message);
+    if (token === readToken && snapshot === allCards) {
+      savedRevision = revision;
+      showStudySave(message);
+      showResumeStatus("Đã lưu vị trí ôn trên thiết bị.");
+      // The card may have changed during the save operation.
+      rememberPosition();
+    }
   }, () => { if (token === readToken && allCards.length) showStudySave("Không thể lưu bộ ôn. Hãy giữ JSON và thử lại."); });
 });
 $("open-local").addEventListener("click", () => {
   if (!savedAvailable) return;
   void runStorage(async () => {
     const token = ++readToken;
-    const pack = await loadSavedPack();
-    if (!pack) {
+    detachSavedStudy();
+    await checkpointWrites;
+    const saved = await loadSavedStudy();
+    if (!saved) {
       savedAvailable = false;
       $("storage-status").textContent = "Bộ ôn không còn trên thiết bị. Hãy chọn tệp JSON.";
       return;
     }
     if (token !== readToken) return;
-    const next = readCards(pack);
+    const next = readCards(saved.pack);
     if (!next.length) throw new Error("Empty pack");
     managementExpanded = false;
     showStudySave("");
     allCards = next; cards = []; index = 0; revealed = false; resetFilters();
+    $("direction").value = saved.checkpoint.direction;
     $("pack").value = "";
     $("error").hidden = true;
     $("error").textContent = "";
     $("file-status").textContent = allCards.length + " thẻ từ bộ đã lưu.";
     $("storage-status").textContent = "Đã mở bộ ôn trên thiết bị.";
     applyFilters();
+    index = Math.min(saved.checkpoint.cardIndex, cards.length - 1);
+    savedRevision = saved.revision;
+    render();
+    showResumeStatus("Đã khôi phục vị trí " + (index + 1) + " / " + cards.length + ".");
     focusStudy();
   });
 });
@@ -217,6 +269,7 @@ $("delete-local").addEventListener("click", () => {
   void runStorage(async () => {
     await deleteSavedPack();
     savedAvailable = false;
+    detachSavedStudy();
     $("storage-status").textContent = "Đã xóa bộ ôn đã lưu trên thiết bị. Tệp JSON gốc không thay đổi.";
   });
 });
@@ -231,6 +284,7 @@ $("clear").addEventListener("click", () => {
 $("hard-only").addEventListener("click", () => {
   hardOnly = !hardOnly;
   applyFilters();
+  rememberPosition();
 });
 $("mark-hard").addEventListener("click", () => {
   const card = cards[index];
@@ -243,12 +297,23 @@ $("mark-hard").addEventListener("click", () => {
     if (cards.length) {
       index = Math.min(previousIndex, cards.length - 1);
       render();
+      rememberPosition();
     } else $("hard-only").focus();
   } else render();
 });
-$("search").addEventListener("input", applyFilters);
-$("kind").addEventListener("change", applyFilters);
-$("direction").addEventListener("change", () => { revealed = false; render(); });
+$("search").addEventListener("input", () => { applyFilters(); rememberPosition(); });
+$("kind").addEventListener("change", () => { applyFilters(); rememberPosition(); });
+$("direction").addEventListener("change", () => { revealed = false; render(); rememberPosition(); });
+$("restart-study").addEventListener("click", () => {
+  $("search").value = "";
+  $("kind").value = "all";
+  hardOnly = false;
+  cards = [];
+  index = 0;
+  applyFilters();
+  rememberPosition();
+  focusStudy();
+});
 $("reveal").addEventListener("click", () => { revealed = !revealed; render(); });
 $("prev").addEventListener("click", () => move(-1));
 $("next").addEventListener("click", () => move(1));

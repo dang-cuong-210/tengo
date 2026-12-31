@@ -66,6 +66,8 @@
       <div class="study-actions">
         <button type="button" id="save-local" class="secondary" hidden disabled>Lưu toàn bộ bộ ôn hiện tại</button>
         <p id="study-save-status" class="muted" role="status" hidden></p>
+        <p id="resume-status" class="muted" role="status" hidden></p>
+        <button type="button" id="restart-study" class="secondary">Ôn từ đầu</button>
         <div class="nav">
           <button type="button" id="manage-toggle" class="secondary" aria-controls="management" aria-expanded="true">Ẩn quản lý bộ ôn</button>
           <button type="button" id="clear" class="secondary" hidden>Đóng bộ ôn</button>
@@ -78,7 +80,7 @@
         <p id="storage-status" role="status">Đang kiểm tra bộ ôn đã lưu…</p>
         <button type="button" id="open-local" disabled>Mở bộ đã lưu</button>
         <button type="button" id="delete-local" class="secondary" disabled>Xóa bộ đã lưu</button>
-        <small class="muted">Chỉ lưu từ, nghĩa và cách đọc khi bạn chủ động lưu. Không gắn tài khoản, không đồng bộ và không mã hóa riêng. Không lưu trên máy dùng chung. Hãy giữ JSON dự phòng.</small>
+        <small class="muted">Chỉ lưu từ, nghĩa và cách đọc khi bạn chủ động lưu bộ ôn; tự lưu vị trí và chiều ôn của bộ đã lưu. Không gắn tài khoản, không đồng bộ và không mã hóa riêng. Không lưu trên máy dùng chung. Hãy giữ JSON dự phòng.</small>
       </section>
       <section class="panel stack" aria-label="Bộ ôn">
         <h2 class="section-title">Mở tệp JSON</h2>
@@ -102,7 +104,7 @@
           <small class="muted">Bộ nhớ của biểu tượng mới có thể tách riêng với Safari hoặc Tengo chính; iOS cũng có thể dọn dữ liệu. Giữ JSON gốc.</small>
         </details>
       </section>
-      <footer>Đóng bộ ôn chỉ xóa phiên đọc. Muốn bỏ bản đã lưu, bấm Xóa bộ đã lưu. Tệp JSON gốc không bị thay đổi.</footer>
+      <footer>Đóng bộ ôn xóa phiên đọc nhưng giữ vị trí của bộ đã lưu. Xóa bộ đã lưu sẽ xóa cả vị trí. Tệp JSON gốc không bị thay đổi.</footer>
     </div>
   </main>
 </body>
