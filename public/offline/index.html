@@ -61,7 +61,7 @@
           <button type="button" id="next" class="secondary">Tiếp →</button>
         </div>
         <button type="button" id="mark-hard" class="secondary" aria-pressed="false">Đánh dấu khó</button>
-        <small class="muted study-hint">Vuốt ngang để chuyển thẻ · Thẻ khó chỉ lưu trong phiên ôn, không cập nhật FSRS</small>
+        <small class="muted study-hint">Vuốt ngang để chuyển thẻ · Thẻ khó được lưu cùng bộ ôn đã lưu · Không cập nhật FSRS</small>
       </section>
       <div class="study-actions">
         <button type="button" id="save-local" class="secondary" hidden disabled>Lưu toàn bộ bộ ôn hiện tại</button>
@@ -80,7 +80,7 @@
         <p id="storage-status" role="status">Đang kiểm tra bộ ôn đã lưu…</p>
         <button type="button" id="open-local" disabled>Mở bộ đã lưu</button>
         <button type="button" id="delete-local" class="secondary" disabled>Xóa bộ đã lưu</button>
-        <small class="muted">Chỉ lưu từ, nghĩa và cách đọc khi bạn chủ động lưu bộ ôn; tự lưu vị trí và chiều ôn của bộ đã lưu. Không gắn tài khoản, không đồng bộ và không mã hóa riêng. Không lưu trên máy dùng chung. Hãy giữ JSON dự phòng.</small>
+        <small class="muted">Chỉ lưu từ, nghĩa và cách đọc khi bạn chủ động lưu bộ ôn; tự lưu vị trí, chiều ôn và thẻ khó của bộ đã lưu. Tệp chưa lưu chỉ giữ dấu khó trong phiên. Không gắn tài khoản, không đồng bộ và không mã hóa riêng. Không lưu trên máy dùng chung. Hãy giữ JSON dự phòng.</small>
       </section>
       <section class="panel stack" aria-label="Bộ ôn">
         <h2 class="section-title">Mở tệp JSON</h2>
@@ -104,7 +104,7 @@
           <small class="muted">Bộ nhớ của biểu tượng mới có thể tách riêng với Safari hoặc Tengo chính; iOS cũng có thể dọn dữ liệu. Giữ JSON gốc.</small>
         </details>
       </section>
-      <footer>Đóng bộ ôn xóa phiên đọc nhưng giữ vị trí của bộ đã lưu. Xóa bộ đã lưu sẽ xóa cả vị trí. Tệp JSON gốc không bị thay đổi.</footer>
+      <footer>Đóng bộ ôn xóa phiên đọc nhưng giữ vị trí và thẻ khó của bộ đã lưu. Xóa bộ đã lưu sẽ xóa cả tiến độ. Tệp JSON gốc không bị thay đổi.</footer>
     </div>
   </main>
 </body>

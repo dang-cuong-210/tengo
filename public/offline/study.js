@@ -2,10 +2,11 @@ import { searchKey, readCards, saveStudyPack, saveStudyCheckpoint, hasSavedPack,
 const $ = id => document.getElementById(id);
 let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
 let storageReady = false, storageBusy = false, savedAvailable = false, managementExpanded = true;
-// Session-only marks: object identity is scoped to the current loaded pack.
+// Object identity stays local to a session; persist only original card indexes for saved packs.
 const hardCards = new Set();
-let hardOnly = false;
+let hardOnly = false, lastCardIndex = 0;
 let savedRevision = null, checkpointWrites = Promise.resolve(), checkpointSequence = 0;
+const retryHardChanges = new Map();
 
 function showReady(ready) {
   $("ready-indicator").textContent = ready ? "Giao diện sẵn sàng ngoại tuyến" : "Giao diện chưa sẵn sàng";
@@ -78,33 +79,56 @@ function showResumeStatus(message) {
   $("resume-status").hidden = !message;
 }
 function currentCheckpoint() {
+  if (!allCards.length) return null;
   const cardIndex = allCards.indexOf(cards[index]);
-  return cardIndex < 0 ? null : {cardIndex, direction: $("direction").value};
+  if (cardIndex >= 0) lastCardIndex = cardIndex;
+  return {cardIndex:Math.min(lastCardIndex, allCards.length - 1), direction: $("direction").value};
 }
-function rememberPosition() {
+function hardSnapshot() {
+  return allCards.flatMap((card, cardIndex) => hardCards.has(card) ? [cardIndex] : []);
+}
+function markChangesSince(previous) {
+  const before = new Set(previous), after = new Set(hardSnapshot());
+  return [...new Set([...before, ...after])].filter(i => before.has(i) !== after.has(i))
+    .map(cardIndex => ({cardIndex, difficult:after.has(cardIndex)}));
+}
+function rememberPosition(hardChanges = []) {
   const revision = savedRevision, position = currentCheckpoint(), token = readToken;
   if (!revision || !position) return;
   const sequence = ++checkpointSequence;
-  showResumeStatus("Đang lưu vị trí…");
+  showResumeStatus("Đang lưu tiến độ…");
   // Queue writes so quick taps cannot complete out of order. The store verifies
   // the revision before writing, even if another window replaces or deletes it.
   checkpointWrites = checkpointWrites.then(async () => {
-    const saved = await saveStudyCheckpoint(revision, position);
+    const attached = savedRevision === revision && token === readToken;
+    const changes = new Map(attached ? retryHardChanges : []);
+    for (const change of hardChanges) changes.set(change.cardIndex, change);
+    if (attached) retryHardChanges.clear();
+    let saved;
+    try { saved = await saveStudyCheckpoint(revision, position, [...changes.values()]); }
+    catch (error) {
+      if (savedRevision === revision && token === readToken) {
+        for (const [i, change] of changes) retryHardChanges.set(i, change);
+      }
+      throw error;
+    }
     if (savedRevision !== revision || token !== readToken) return;
     if (!saved) {
       savedRevision = null;
-      showResumeStatus("Bộ đã lưu đã thay đổi. Mở lại bộ đã lưu để tiếp tục lưu vị trí.");
+      retryHardChanges.clear();
+      showResumeStatus("Bộ đã lưu đã thay đổi. Mở lại bộ đã lưu để tiếp tục lưu tiến độ.");
     } else if (sequence === checkpointSequence) {
-      showResumeStatus("Đã lưu vị trí ôn trên thiết bị.");
+      showResumeStatus("Đã lưu vị trí và thẻ khó trên thiết bị.");
     }
   }).catch(() => {
     if (savedRevision === revision && token === readToken && sequence === checkpointSequence) {
-      showResumeStatus("Chưa lưu được vị trí. Hãy thử chuyển thẻ lại.");
+      showResumeStatus("Chưa lưu được tiến độ. Hãy thử lại hoặc lưu bộ ôn.");
     }
   });
 }
 function detachSavedStudy() {
   savedRevision = null;
+  retryHardChanges.clear();
   showResumeStatus("");
 }
 function focusStudy() {
@@ -165,6 +189,7 @@ function applyFilters() {
 function resetFilters() {
   hardCards.clear();
   hardOnly = false;
+  lastCardIndex = 0;
   $("search").value = "";
   $("kind").value = "all";
   $("direction").value = "forward";
@@ -215,20 +240,21 @@ $("pack").addEventListener("change", async event => {
 });
 $("save-local").addEventListener("click", () => {
   if (!allCards.length) return;
-  const token = readToken, snapshot = allCards, position = currentCheckpoint();
+  const token = readToken, snapshot = allCards, position = currentCheckpoint(), marked = hardSnapshot();
   void runStorage(async () => {
     showStudySave("Đang lưu bộ ôn…");
     await checkpointWrites;
-    const {count, revision} = await saveStudyPack(snapshot, position);
+    const {count, revision} = await saveStudyPack(snapshot, position, marked);
     savedAvailable = true;
     const message = "Đã lưu " + count + " thẻ trên thiết bị.";
     $("storage-status").textContent = message;
     if (token === readToken && snapshot === allCards) {
       savedRevision = revision;
+      retryHardChanges.clear();
       showStudySave(message);
-      showResumeStatus("Đã lưu vị trí ôn trên thiết bị.");
-      // The card may have changed during the save operation.
-      rememberPosition();
+      showResumeStatus("Đã lưu vị trí và thẻ khó trên thiết bị.");
+      // Position or marks may have changed while the initial save was pending.
+      rememberPosition(markChangesSince(marked));
     }
   }, () => { if (token === readToken && allCards.length) showStudySave("Không thể lưu bộ ôn. Hãy giữ JSON và thử lại."); });
 });
@@ -251,6 +277,7 @@ $("open-local").addEventListener("click", () => {
     showStudySave("");
     allCards = next; cards = []; index = 0; revealed = false; resetFilters();
     $("direction").value = saved.checkpoint.direction;
+    for (const i of saved.hardIndexes) if (next[i]) hardCards.add(next[i]);
     $("pack").value = "";
     $("error").hidden = true;
     $("error").textContent = "";
@@ -258,9 +285,10 @@ $("open-local").addEventListener("click", () => {
     $("storage-status").textContent = "Đã mở bộ ôn trên thiết bị.";
     applyFilters();
     index = Math.min(saved.checkpoint.cardIndex, cards.length - 1);
+    lastCardIndex = index;
     savedRevision = saved.revision;
     render();
-    showResumeStatus("Đã khôi phục vị trí " + (index + 1) + " / " + cards.length + ".");
+    showResumeStatus("Đã khôi phục vị trí " + (index + 1) + " / " + cards.length + " · " + hardCards.size + " thẻ khó.");
     focusStudy();
   });
 });
@@ -289,17 +317,19 @@ $("hard-only").addEventListener("click", () => {
 $("mark-hard").addEventListener("click", () => {
   const card = cards[index];
   if (!card) return;
+  const cardIndex = allCards.indexOf(card);
   if (hardCards.has(card)) hardCards.delete(card);
   else hardCards.add(card);
+  const change = {cardIndex, difficult:hardCards.has(card)};
   if (hardOnly) {
     const previousIndex = index;
     applyFilters();
     if (cards.length) {
       index = Math.min(previousIndex, cards.length - 1);
       render();
-      rememberPosition();
     } else $("hard-only").focus();
   } else render();
+  rememberPosition([change]);
 });
 $("search").addEventListener("input", () => { applyFilters(); rememberPosition(); });
 $("kind").addEventListener("change", () => { applyFilters(); rememberPosition(); });

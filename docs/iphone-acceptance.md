@@ -54,6 +54,8 @@ CI chạy toàn bộ Chromium và WebKit cùng các ca mobile ở bốn chiều 
 
 - [ ] Chuẩn bị trang và lưu bộ ôn QA trên Safari, thêm Tengo Offline vào màn hình chính, sau đó kiểm tra mở lại ở chế độ máy bay.
 - [ ] Đánh dấu thẻ khó, bật Chỉ ôn thẻ khó, kết hợp tìm kiếm/loại kiến thức, bỏ dấu và quay lại toàn bộ thẻ; không đổi dữ liệu FSRS hoặc bộ JSON gốc.
-- [ ] Mở lại bộ đã lưu sau khi đóng/reload: các dấu khó của phiên cũ được xóa, toàn bộ bộ ôn vẫn còn.
+- [ ] Mở lại bộ đã lưu sau khi đóng/reload: dấu khó của bộ đã lưu được khôi phục; tệp chưa lưu không để lại dấu.
 
-- [ ] Với bộ ôn đã lưu, chuyển thẻ và đổi chiều ôn, đợi thông báo đã lưu vị trí, đóng và mở lại ở chế độ máy bay: đúng thẻ gốc, đúng chiều ôn, đáp án ẩn, tìm kiếm và dấu khó được đặt lại. Thử Ôn từ đầu, thay bộ và xóa bộ; vị trí cũ không được áp dụng sang bộ khác.
+- [ ] Với bộ ôn đã lưu, chuyển thẻ và đổi chiều ôn, đợi thông báo đã lưu vị trí, đóng và mở lại ở chế độ máy bay: đúng thẻ gốc, đúng chiều ôn, đáp án ẩn, tìm kiếm đặt lại, dấu khó được khôi phục. Thử Ôn từ đầu, thay bộ và xóa bộ; vị trí cũ không được áp dụng sang bộ khác.
+
+- [ ] Đánh dấu nhiều thẻ, đóng và mở lại bộ đã lưu trong chế độ máy bay, lọc riêng thẻ khó. Bỏ dấu thẻ khó cuối cùng khi bộ lọc đang bật; sau khi mở lại, số thẻ khó phải bằng 0. Thay hoặc xóa bộ phải xóa dấu liên quan.

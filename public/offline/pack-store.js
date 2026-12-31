@@ -1,6 +1,6 @@
 // Shared by the online export and standalone reader. Never save full exports.
-const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current", STATE_KEY = "study-state";
-const CACHE = "tengo-offline-reader-v7";
+const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current", STATE_KEY = "study-state", HARD_KEY = "hard-state";
+const CACHE = "tengo-offline-reader-v8";
 const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js", "/offline/pack-store.js", "/offline/manifest.webmanifest", "/tengo-apple-touch.png", "/tengo-icon-192.png", "/tengo-icon-512.png"];
 
 const str = value => typeof value === "string" ? value.trim() : "";
@@ -73,14 +73,21 @@ function checkpointFor(value, count) {
     direction: value?.direction === "reverse" ? "reverse" : "forward",
   };
 }
+function hardIndexesFor(value, count) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(i => Number.isInteger(i) && i >= 0 && i < count))].sort((a,b) => a-b);
+}
+function hardStateFor(record, revision, count) {
+  return record?.revision === revision && record?.count === count ? hardIndexesFor(record.indexes, count) : [];
+}
 function publicPack(record) {
   if (!record) return record;
   const {format, version, items} = record;
   return {format, version, items};
 }
-// Store only a random revision, position and direction; never persist the search,
-// difficult marks or revealed answer. A replacement invalidates every old reader.
-export async function saveStudyPack(cards, position) {
+// Store numeric progress and difficult-card indexes bound to the random pack revision.
+// Search, filters and revealed answers are never persisted; replacements invalidate old readers.
+export async function saveStudyPack(cards, position, hardIndexes = []) {
   if (!cards.length || cards.length > 3000) throw new Error("Không có thẻ phù hợp để lưu.");
   const pack = packForDevice(cards);
   const revision = globalThis.crypto.randomUUID();
@@ -89,6 +96,7 @@ export async function saveStudyPack(cards, position) {
   await transact("readwrite", store => {
     store.put({...pack, offlineRevision: revision}, PACK_KEY);
     store.put({revision, count, ...checkpoint}, STATE_KEY);
+    store.put({revision, count, indexes:hardIndexesFor(hardIndexes, count)}, HARD_KEY);
   });
   return {count, revision};
 }
@@ -112,7 +120,7 @@ export async function loadSavedStudy() {
     const request = store.get(PACK_KEY);
     request.onsuccess = () => {
       const record = request.result;
-      if (!record) { store.delete(STATE_KEY); done(null); return; }
+      if (!record) { store.delete(STATE_KEY); store.delete(HARD_KEY); done(null); return; }
       const pack = publicPack(record);
       const count = Array.isArray(pack.items) ? pack.items.length : 0;
       const revision = typeof record.offlineRevision === "string" && record.offlineRevision
@@ -124,19 +132,40 @@ export async function loadSavedStudy() {
         // A v6 pack has no revision; upgrade in place, preserving all cards.
         if (revision !== record.offlineRevision) store.put({...pack, offlineRevision:revision}, PACK_KEY);
         if (!valid) store.put({revision, count, ...checkpoint}, STATE_KEY);
-        done({pack, revision, checkpoint});
+        const hard = store.get(HARD_KEY);
+        hard.onsuccess = () => {
+          const hardIndexes = hardStateFor(hard.result, revision, count);
+          if (hard.result?.revision !== revision || hard.result?.count !== count) {
+            store.put({revision, count, indexes:hardIndexes}, HARD_KEY);
+          }
+          done({pack, revision, checkpoint, hardIndexes});
+        };
       };
     };
   });
 }
-export async function saveStudyCheckpoint(revision, position) {
+export async function saveStudyCheckpoint(revision, position, hardChanges = []) {
   return transact("readwrite", (store, done) => {
     const request = store.get(STATE_KEY);
     request.onsuccess = () => {
       const current = request.result;
       if (!current || current.revision !== revision) { done(false); return; }
       store.put({revision, count:current.count, ...checkpointFor(position, current.count)}, STATE_KEY);
-      done(true);
+      // Moving through cards does not rewrite difficult marks. Explicit changes
+      // merge into the latest saved list, including changes made in another window.
+      if (!hardChanges.length) { done(true); return; }
+      const hard = store.get(HARD_KEY);
+      hard.onsuccess = () => {
+        const indexes = new Set(hardStateFor(hard.result, revision, current.count));
+        for (const change of hardChanges) {
+          const i = change?.cardIndex;
+          if (!Number.isInteger(i) || i < 0 || i >= current.count || typeof change.difficult !== "boolean") continue;
+          if (change.difficult) indexes.add(i);
+          else indexes.delete(i);
+        }
+        store.put({revision, count:current.count, indexes:[...indexes].sort((a,b)=>a-b)}, HARD_KEY);
+        done(true);
+      };
     };
   });
 }
@@ -144,6 +173,7 @@ export async function deleteSavedPack() {
   await transact("readwrite", store => {
     store.delete(PACK_KEY);
     store.delete(STATE_KEY);
+    store.delete(HARD_KEY);
   });
 }
 export async function cacheReady() {

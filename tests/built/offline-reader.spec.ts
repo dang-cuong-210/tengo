@@ -6,7 +6,7 @@ test("offline reader caches only its public assets and reads a local JSON file w
   await page.getByRole("button", {name:"Chuẩn bị trang ngoại tuyến"}).click();
   await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v7")).keys()).map(req => new URL(req.url).pathname).sort());
+  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v8")).keys()).map(req => new URL(req.url).pathname).sort());
   expect(keys).toEqual(["/offline/index.html","/offline/manifest.webmanifest","/offline/pack-store.js","/offline/study.js","/offline/style.css","/tengo-apple-touch.png","/tengo-icon-192.png","/tengo-icon-512.png"]);
   await context.setOffline(true);
   try {
@@ -161,7 +161,7 @@ test("prepare a minimal review pack from an online page, then open it offline wi
   } finally { await context.setOffline(false); }
 });
 
-test("mark difficult cards in an offline session, combine filters and retry without changing the pack", async ({page, context}) => {
+test("mark difficult cards, combine filters, and persist marks only for saved packs", async ({page, context}) => {
   await page.setViewportSize({width:320,height:700});
   await page.goto("/offline/index.html");
   await page.getByRole("button",{name:"Chuẩn bị trang ngoại tuyến"}).click();
@@ -220,9 +220,18 @@ test("mark difficult cards in an offline session, combine filters and retry with
     await page.reload();
     await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
     await expect(page.locator("#position")).toHaveText("1 / 3");
+    await expect(only).toHaveText("Chỉ ôn thẻ khó (1)");
+    await expect(only).toBeEnabled();
+    await expect(mark).toHaveAttribute("aria-pressed","true");
+    await only.click();
+    await expect(page.locator("#position")).toHaveText("1 / 1");
+    await mark.click();
+    await expect(page.locator("#reader")).toBeHidden();
+    await expect(page.locator("#resume-status")).toHaveText("Đã lưu vị trí và thẻ khó trên thiết bị.");
+    await page.reload();
+    await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
     await expect(only).toHaveText("Chỉ ôn thẻ khó (0)");
     await expect(only).toBeDisabled();
-    await expect(mark).toHaveAttribute("aria-pressed","false");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await context.setOffline(false); }
 });
@@ -253,7 +262,7 @@ test("saved offline reader resumes the original card and direction, and restarts
     await expect(page.locator("#position")).toHaveText("1 / 1");
     await page.getByRole("button",{name:"Đánh dấu khó",exact:true}).click();
     await page.getByRole("button",{name:"Hiện đáp án"}).click();
-    await expect(page.locator("#resume-status")).toHaveText("Đã lưu vị trí ôn trên thiết bị.");
+    await expect(page.locator("#resume-status")).toHaveText("Đã lưu vị trí và thẻ khó trên thiết bị.");
     await page.reload();
     await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
     await expect(page.locator("#position")).toHaveText("3 / 3");
@@ -261,12 +270,12 @@ test("saved offline reader resumes the original card and direction, and restarts
     await expect(direction).toHaveValue("reverse");
     await expect(search).toBeEmpty();
     await expect(page.locator("#answer")).toBeHidden();
-    await expect(page.getByRole("button",{name:"Đánh dấu khó",exact:true})).toHaveAttribute("aria-pressed","false");
-    await expect(page.locator("#resume-status")).toHaveText("Đã khôi phục vị trí 3 / 3.");
+    await expect(page.getByRole("button",{name:"Đánh dấu khó",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(page.locator("#resume-status")).toHaveText("Đã khôi phục vị trí 3 / 3 · 1 thẻ khó.");
     await page.getByRole("button",{name:"Ôn từ đầu"}).click();
     await expect(page.locator("#position")).toHaveText("1 / 3");
     await expect(page.locator("#title")).toHaveText("Tiện lợi");
-    await expect(page.locator("#resume-status")).toHaveText("Đã lưu vị trí ôn trên thiết bị.");
+    await expect(page.locator("#resume-status")).toHaveText("Đã lưu vị trí và thẻ khó trên thiết bị.");
     await page.getByRole("button",{name:"Đóng bộ ôn"}).click();
     await page.getByRole("button",{name:"Mở bộ đã lưu"}).click();
     await expect(page.locator("#position")).toHaveText("1 / 3");
@@ -315,4 +324,35 @@ test("checkpoint revision prevents stale writes after replacement or deletion an
   expect(result).toEqual({resumed:{cardIndex:1,direction:"reverse"},staleReplacement:false,
     afterReplacement:{cardIndex:0,direction:"forward"},staleDeletion:false,missing:null,
     legacy:{cardIndex:0,direction:"forward"},legacyTitle:"E",stableLegacyRevision:true});
+});
+
+
+test("difficult marks merge without being overwritten by navigation and reset on pack replacement", async ({page}) => {
+  await page.goto("/offline/index.html");
+  const result = await page.evaluate(async () => {
+    const path = "/offline/pack-store.js";
+    const offline = await import(path);
+    const pack = (titles: string[]) => ({format:"tengo-knowledge-export",version:1,
+      items:titles.map(title=>({kind:"vocabulary",title,meaning:"Nghĩa"}))});
+    const cards = offline.readCards(pack(["A","B","C"]));
+    const {revision} = await offline.saveStudyPack(cards,{cardIndex:1,direction:"forward"},[1,1,-1,8]);
+    const initial = await offline.loadSavedStudy();
+    await offline.saveStudyCheckpoint(revision,{cardIndex:0,direction:"reverse"},[{cardIndex:0,difficult:true}]);
+    // A position-only write (including a still-open older reader) preserves the mark list.
+    await offline.saveStudyCheckpoint(revision,{cardIndex:2,direction:"forward"});
+    const merged = await offline.loadSavedStudy();
+    await offline.saveStudyCheckpoint(revision,{cardIndex:0,direction:"forward"},[
+      {cardIndex:1,difficult:false},{cardIndex:99,difficult:true},{cardIndex:0,difficult:false},
+    ]);
+    const removed = await offline.loadSavedStudy();
+    await offline.saveStudyCheckpoint(revision,{cardIndex:1,direction:"forward"},[{cardIndex:1,difficult:true}]);
+    await offline.savePreparedPack(JSON.stringify(pack(["D","E","F"])));
+    const stale = await offline.saveStudyCheckpoint(revision,{cardIndex:2,direction:"reverse"},[{cardIndex:2,difficult:true}]);
+    const replaced = await offline.loadSavedStudy();
+    await offline.deleteSavedPack();
+    const missing = await offline.loadSavedStudy();
+    return {initial:initial.hardIndexes,merged:merged.hardIndexes,removed:removed.hardIndexes,
+      stale,replaced:replaced.hardIndexes,missing};
+  });
+  expect(result).toEqual({initial:[1],merged:[0,1],removed:[],stale:false,replaced:[],missing:null});
 });
