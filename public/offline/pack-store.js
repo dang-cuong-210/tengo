@@ -1,6 +1,6 @@
 // Shared by the online export and standalone reader. Never save full exports.
 const PACK_DB = "tengo-offline-packs-v1", PACK_STORE = "packs", PACK_KEY = "current", STATE_KEY = "study-state", HARD_KEY = "hard-state", HISTORY_KEY = "session-history";
-const CACHE = "tengo-offline-reader-v10";
+const CACHE = "tengo-offline-reader-v11";
 const ASSETS = ["/offline/index.html", "/offline/style.css", "/offline/study.js", "/offline/pack-store.js", "/offline/manifest.webmanifest", "/tengo-apple-touch.png", "/tengo-icon-192.png", "/tengo-icon-512.png"];
 
 const str = value => typeof value === "string" ? value.trim() : "";
@@ -195,6 +195,34 @@ function historyFor(value) {
     if (record && (!byId.has(record.id) || byId.get(record.id).savedAt < record.savedAt)) byId.set(record.id, record);
   }
   return [...byId.values()].sort((a,b) => b.savedAt - a.savedAt).slice(0, HISTORY_LIMIT);
+}
+// Calendar-day arithmetic is anchored to the caller's local date key, then uses
+// UTC solely to step through date labels without DST or timezone drift.
+export function summarizeStudyHistory(records, span, endDay) {
+  const length = span === 30 ? 30 : 7;
+  if (typeof endDay !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(endDay)) throw new Error("Invalid history date");
+  const anchor = new Date(endDay + "T00:00:00Z");
+  if (!Number.isFinite(anchor.getTime()) || anchor.toISOString().slice(0,10) !== endDay) throw new Error("Invalid history date");
+  const empty = () => ({sessions:0, seen:0, remembered:0, review:0, unrated:0});
+  const days = Array.from({length}, (_, i) => {
+    const date = new Date(anchor.getTime());
+    date.setUTCDate(date.getUTCDate() - (length - 1 - i));
+    return {day:date.toISOString().slice(0,10), ...empty()};
+  });
+  const byDay = new Map(days.map(day => [day.day, day]));
+  for (const row of historyFor(records)) {
+    const day = byDay.get(row.day);
+    if (!day) continue;
+    day.sessions++;
+    day.seen += row.seen;
+    day.remembered += row.remembered;
+    day.review += row.review;
+    day.unrated += row.seen - row.remembered - row.review;
+  }
+  const totals = empty();
+  for (const day of days) for (const key of Object.keys(totals)) totals[key] += day[key];
+  const rated = totals.remembered + totals.review;
+  return {days, totals, rememberedRate:rated ? Math.round(100 * totals.remembered / rated) : null};
 }
 export async function listStudyHistory() {
   return historyFor(await usePackStore("readonly", store => store.get(HISTORY_KEY)));

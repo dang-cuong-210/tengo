@@ -6,7 +6,7 @@ test("offline reader caches only its public assets and reads a local JSON file w
   await page.getByRole("button", {name:"Chuẩn bị trang ngoại tuyến"}).click();
   await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v10")).keys()).map(req => new URL(req.url).pathname).sort());
+  const keys = await page.evaluate(async () => (await (await caches.open("tengo-offline-reader-v11")).keys()).map(req => new URL(req.url).pathname).sort());
   expect(keys).toEqual(["/offline/index.html","/offline/manifest.webmanifest","/offline/pack-store.js","/offline/study.js","/offline/style.css","/tengo-apple-touch.png","/tengo-icon-192.png","/tengo-icon-512.png"]);
   await context.setOffline(true);
   try {
@@ -563,4 +563,88 @@ test("session history retains only bounded aggregate records and survives pack r
   });
   expect(result).toEqual({updated:[{id:"first",seen:2,remembered:2,review:0}],rejected:true,afterDelete:1,
     bounded:180,latest:"latest",oldest:"seed-1",extraFields:false,cleared:0,packTitle:"A"});
+});
+
+
+test("progress summaries roll across calendar boundaries, deduplicate and omit unrated from rate", async ({page}) => {
+  await page.goto("/offline/index.html");
+  const result = await page.evaluate(async () => {
+    const path = "/offline/pack-store.js";
+    const offline = await import(path);
+    const row = (id:string, day:string, savedAt:number, seen:number, remembered:number, review:number) =>
+      ({id,day,savedAt,total:6,seen,remembered,review});
+    const records = [
+      row("first","2026-12-27",1,4,2,1),
+      row("today","2027-01-02",2,2,0,2),
+      row("today","2027-01-02",3,3,1,1),
+      row("extra","2027-01-02",4,1,0,0),
+      row("older","2026-12-26",5,5,4,0),
+      row("future","2027-01-03",6,1,1,0),
+      row("invalid","2027-01-02",7,1,2,0),
+    ];
+    const week = offline.summarizeStudyHistory(records,7,"2027-01-02");
+    const month = offline.summarizeStudyHistory(records,30,"2027-01-02");
+    const noRating = offline.summarizeStudyHistory([records[3]],7,"2027-01-02");
+    const leap = offline.summarizeStudyHistory([],7,"2028-03-01");
+    return {week,month,noRating,leapDays:leap.days.map((d:{day:string})=>d.day)};
+  });
+  expect(result.week.days).toHaveLength(7);
+  expect(result.week.days[0].day).toBe("2026-12-27");
+  expect(result.week.days[1]).toEqual({day:"2026-12-28",sessions:0,seen:0,remembered:0,review:0,unrated:0});
+  expect(result.week.totals).toEqual({sessions:3,seen:8,remembered:3,review:2,unrated:3});
+  expect(result.week.rememberedRate).toBe(60);
+  expect(result.month.days).toHaveLength(30);
+  expect(result.month.days[0].day).toBe("2026-12-04");
+  expect(result.month.totals).toEqual({sessions:4,seen:13,remembered:7,review:2,unrated:4});
+  expect(result.month.rememberedRate).toBe(78);
+  expect(result.noRating.rememberedRate).toBeNull();
+  expect(result.leapDays).toContain("2028-02-29");
+});
+
+test("weekly and monthly progress charts work without network and clear with history", async ({page,context}) => {
+  await page.setViewportSize({width:320,height:760});
+  await page.goto("/offline/index.html");
+  await page.getByRole("button",{name:"Chuẩn bị trang ngoại tuyến"}).click();
+  await expect(page.locator("#offline-status")).toContainText("đã sẵn sàng", {timeout:20000});
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    await expect(page.locator("#history-status")).toHaveText("Chưa có phiên ôn đã lưu.");
+    const dates = await page.evaluate(async () => {
+      const path = "/offline/pack-store.js";
+      const offline = await import(path);
+      const date = (n:number) => {
+        const d = new Date(); d.setDate(d.getDate()-n);
+        return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+      };
+      await offline.saveStudySession({id:"today",day:date(0),total:6,seen:4,remembered:2,review:1});
+      await offline.saveStudySession({id:"recent",day:date(2),total:5,seen:3,remembered:1,review:1});
+      await offline.saveStudySession({id:"older",day:date(12),total:6,seen:5,remembered:4,review:0});
+      return {today:date(0),older:date(12),empty:date(1)};
+    });
+    await page.locator("#history-panel > summary").click();
+    await expect(page.locator("#trend-sessions")).toHaveText("2");
+    await expect(page.locator("#trend-seen")).toHaveText("7");
+    await expect(page.locator("#trend-rate")).toHaveText("60%");
+    await expect(page.locator("#trend-chart g[data-day]")).toHaveCount(7);
+    await page.locator("#trend-day").selectOption(dates.empty);
+    await expect(page.locator("#trend-detail")).toContainText("0 phiên · 0 lượt xem");
+    await page.locator("#trend-day").selectOption(dates.today);
+    await expect(page.locator("#trend-detail")).toContainText("Nhớ 2 · Chưa nhớ 1 · Chưa đánh giá 1");
+    await page.getByRole("button",{name:"30 ngày",exact:true}).click();
+    await expect(page.locator("#trend-sessions")).toHaveText("3");
+    await expect(page.locator("#trend-seen")).toHaveText("12");
+    await expect(page.locator("#trend-rate")).toHaveText("78%");
+    await expect(page.locator("#trend-chart g[data-day]")).toHaveCount(30);
+    await page.locator("#trend-day").selectOption(dates.older);
+    await expect(page.locator("#trend-detail")).toContainText("1 phiên · 5 lượt xem · Nhớ 4");
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button",{name:"Xóa lịch sử ôn",exact:true}).click();
+    await page.getByRole("button",{name:"Xóa lịch sử",exact:true}).click();
+    await expect(page.locator("#trend-empty")).toBeVisible();
+    await expect(page.locator("#trend-seen")).toHaveText("0");
+    await expect(page.locator("#trend-rate")).toHaveText("—");
+    await expect(page.locator("#trend-visual")).toBeHidden();
+  } finally { await context.setOffline(false); }
 });

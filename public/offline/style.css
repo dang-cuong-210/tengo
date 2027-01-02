@@ -53,6 +53,27 @@ progress::-moz-progress-bar { background: var(--accent); }
 .nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .history-panel summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 650; }
 .history-body { padding-top: 8px; }
+.trend-panel { border-top: 1px solid var(--line); padding-top: 12px; gap: 8px; }
+.trend-small { font-size: 13px; }
+.trend-legend { display: flex; gap: 5px 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.trend-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.trend-key { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.trend-key.remembered { background: #397b58; }
+.trend-key.review { background: var(--accent); }
+.trend-key.unrated { background: #88796f; }
+.trend-chart { width: 100%; height: auto; display: block; overflow: hidden; }
+.trend-grid { stroke: var(--line); stroke-width: .75; }
+.trend-axis { fill: var(--muted); font-size: 12px; font-family: inherit; }
+.trend-selection { fill: none; stroke: var(--accent); stroke-width: 1; }
+.trend-bar.remembered { fill: #397b58; }
+.trend-bar.review { fill: var(--accent); }
+.trend-bar.unrated { fill: #88796f; }
+@media (prefers-color-scheme: dark) {
+  .trend-key.remembered { background: #70b68a; }
+  .trend-bar.remembered { fill: #70b68a; }
+  .trend-key.unrated { background: #b3a69a; }
+  .trend-bar.unrated { fill: #b3a69a; }
+}
 .history-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .history-list > li { border: 1px solid var(--line); border-radius: 10px; padding: 0 10px 8px; min-width: 0; }
 .history-list p, .history-sessions { font-size: 13px; }

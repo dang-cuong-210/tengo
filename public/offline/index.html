@@ -96,6 +96,32 @@
       <summary>Lịch sử ôn trên thiết bị</summary>
       <div class="stack history-body">
         <p id="history-status" class="muted" role="status">Đang đọc lịch sử…</p>
+        <section id="trend-panel" class="stack trend-panel" aria-label="Biểu đồ tiến bộ" hidden>
+          <h2 class="section-title">Tiến bộ</h2>
+          <div class="nav" role="group" aria-label="Khoảng thời gian thống kê">
+            <button type="button" id="trend-week" class="secondary" aria-pressed="true">7 ngày</button>
+            <button type="button" id="trend-month" class="secondary" aria-pressed="false">30 ngày</button>
+          </div>
+          <p id="trend-range" class="muted trend-small"></p>
+          <dl class="session-stats" role="status">
+            <div><dt>Phiên</dt><dd id="trend-sessions">0</dd></div>
+            <div><dt>Lượt xem</dt><dd id="trend-seen">0</dd></div>
+            <div><dt>Tỷ lệ nhớ</dt><dd id="trend-rate">—</dd></div>
+          </dl>
+          <p id="trend-empty" class="muted" hidden>Chưa có phiên đã lưu trong khoảng này.</p>
+          <div id="trend-visual" class="stack" hidden>
+            <div class="trend-legend" aria-label="Chú giải biểu đồ">
+              <span><i class="trend-key remembered"></i>Nhớ</span>
+              <span><i class="trend-key review"></i>Chưa nhớ</span>
+              <span><i class="trend-key unrated"></i>Chưa đánh giá</span>
+            </div>
+            <svg id="trend-chart" class="trend-chart" viewBox="0 0 320 180" role="img" aria-label="Lượt xem thẻ theo ngày"></svg>
+            <label for="trend-day" class="trend-small">Xem chi tiết ngày</label>
+            <select id="trend-day" aria-label="Xem chi tiết ngày"></select>
+            <p id="trend-detail" class="muted trend-small" role="status"></p>
+          </div>
+          <small class="muted">Tỷ lệ nhớ = số lượt tự đánh giá Nhớ / số lượt đã tự đánh giá. Chỉ tính kết quả đã lưu, không phải chỉ số FSRS.</small>
+        </section>
         <ul id="history-list" class="history-list"></ul>
         <button type="button" id="clear-history" class="secondary" disabled>Xóa lịch sử ôn</button>
         <div id="history-confirm" class="stack" hidden>

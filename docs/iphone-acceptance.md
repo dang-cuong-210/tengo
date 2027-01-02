@@ -63,3 +63,5 @@ CI chạy toàn bộ Chromium và WebKit cùng các ca mobile ở bốn chiều 
 - [ ] Trộn thẻ, đi hết bộ và xác nhận mỗi thẻ xuất hiện đúng một lần; tìm kiếm/loại/thẻ khó không làm trộn lại thứ tự. Tắt trộn để trở về thứ tự gốc. Tự đánh giá sau khi xem đáp án; đánh giá lại một thẻ chỉ thay kết quả cũ. Ôn từ đầu hoặc đóng bộ xóa thống kê phiên, không xóa dấu khó và không đổi FSRS. Mở lại bộ đã lưu khôi phục đúng thẻ theo thứ tự gốc.
 
 - [ ] Lưu kết quả phiên khi ngoại tuyến, sửa mức tự đánh giá và cập nhật cùng phiên không tạo bản trùng; mở lại lịch sử theo ngày và tổng lượt xem/nhớ/chưa nhớ. Đóng hoặc ôn từ đầu mà chưa lưu thì không tạo lịch sử. Xóa bộ ôn không xóa lịch sử tổng hợp; xóa lịch sử có xác nhận và không đổi bộ ôn hay FSRS.
+
+- [ ] Trong Lịch sử ôn, chuyển 7/30 ngày và đối chiếu tổng phiên, lượt xem, tỷ lệ tự đánh giá Nhớ và chi tiết từng ngày với lịch sử thật; kiểm tra ngày trống, ranh giới tháng/năm, chế độ tối và màn 320 px. Mở ngoại tuyến, xóa lịch sử và xác nhận biểu đồ về trạng thái trống, không thay đổi bộ ôn hay FSRS.

@@ -1,4 +1,4 @@
-import { searchKey, readCards, saveStudyPack, saveStudyCheckpoint, hasSavedPack, loadSavedStudy, deleteSavedPack, listStudyHistory, saveStudySession, clearStudyHistory, cacheReady, prepareReader } from "./pack-store.js";
+import { searchKey, readCards, saveStudyPack, saveStudyCheckpoint, hasSavedPack, loadSavedStudy, deleteSavedPack, listStudyHistory, saveStudySession, clearStudyHistory, summarizeStudyHistory, cacheReady, prepareReader } from "./pack-store.js";
 const $ = id => document.getElementById(id);
 let allCards = [], cards = [], index = 0, readToken = 0, revealed = false, gesture = null;
 let storageReady = false, storageBusy = false, savedAvailable = false, managementExpanded = true;
@@ -9,6 +9,8 @@ let shuffledCards = null;
 const seenCards = new Set(), ratings = new Map();
 let sessionId = null, sessionDay = null, savedSessionSignature = null;
 let historyReady = false, historyBusy = false, historyRecords = [];
+let trendSpan = 7, trendModel = null, trendSelectedDay = "";
+const countFormat = new Intl.NumberFormat("vi-VN");
 let hardOnly = false, lastCardIndex = 0;
 let savedRevision = null, checkpointWrites = Promise.resolve(), checkpointSequence = 0;
 const retryHardChanges = new Map();
@@ -187,6 +189,93 @@ function renderHistoryControls() {
   $("save-session").textContent = savedSessionSignature ? "Cập nhật kết quả phiên" : "Lưu kết quả phiên";
   $("clear-history").disabled = !historyReady || historyBusy || !historyRecords.length;
   $("confirm-clear-history").disabled = historyBusy || !historyRecords.length;
+  $("trend-panel").hidden = !historyReady;
+}
+function formatDay(day) { return day.split("-").reverse().join("/"); }
+function shortDay(day) { return day.slice(8,10) + "/" + day.slice(5,7); }
+function svgNode(name, attributes = {}, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [key,value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  if (text !== undefined) node.textContent = String(text);
+  return node;
+}
+function axisCount(value) {
+  return value >= 1000 ? String(Math.round(value / 100) / 10) + "k" : String(value);
+}
+function drawTrend() {
+  const chart = $("trend-chart");
+  if (!trendModel || !trendModel.totals.seen) { chart.replaceChildren(); return; }
+  const days = trendModel.days;
+  const top = 8, bottom = 150, left = 43, right = 314, height = bottom - top;
+  const slot = (right - left) / days.length;
+  const width = Math.max(2, slot * (days.length === 7 ? .68 : .76));
+  const step = Math.max(1, Math.ceil(Math.max(...days.map(day => day.seen)) / 3));
+  const maximum = 3 * step;
+  const y = value => bottom - value / maximum * height;
+  const children = [];
+  for (let i = 0; i <= 3; i++) {
+    const value = i * step;
+    children.push(svgNode("line",{x1:left,x2:right,y1:y(value),y2:y(value),class:"trend-grid"}));
+    children.push(svgNode("text",{x:left-5,y:y(value)+4,"text-anchor":"end",class:"trend-axis"},axisCount(value)));
+  }
+  for (const [i, day] of days.entries()) {
+    const x = left + i * slot + (slot - width) / 2;
+    const group = svgNode("g",{"data-day":day.day});
+    group.append(svgNode("title",{},formatDay(day.day) + ": " + day.seen + " lượt xem; nhớ " + day.remembered + "; chưa nhớ " + day.review + "; chưa đánh giá " + day.unrated));
+    if (day.day === trendSelectedDay) {
+      group.append(svgNode("rect",{x:left+i*slot+1,y:top,width:Math.max(1,slot-2),height:height+2,rx:2,class:"trend-selection"}));
+    }
+    let base = 0;
+    for (const field of ["remembered","review","unrated"]) {
+      const amount = day[field];
+      if (amount) group.append(svgNode("rect",{x,y:y(base+amount),width,height:amount / maximum * height,class:"trend-bar "+field}));
+      base += amount;
+    }
+    children.push(group);
+    if (days.length === 7 || i === 0 || i === days.length - 1 || i % 6 === 0) {
+      // The last two 30-day ticks would otherwise crowd one another.
+      if (days.length === 30 && i === 24) continue;
+      const labelX = Math.max(28,Math.min(300,left+(i+.5)*slot));
+      children.push(svgNode("text",{x:labelX,y:170,"text-anchor":"middle",class:"trend-axis"},shortDay(day.day)));
+    }
+  }
+  chart.setAttribute("aria-label","Lượt xem thẻ theo "+days.length+" ngày; "+trendModel.totals.seen+" lượt xem. Chọn ngày bên dưới để xem số liệu.");
+  chart.replaceChildren(...children);
+}
+function renderTrendDay() {
+  if (!trendModel) return;
+  trendSelectedDay = $("trend-day").value;
+  const row = trendModel.days.find(day => day.day === trendSelectedDay);
+  $("trend-detail").textContent = row ?
+    formatDay(row.day) + " · " + countFormat.format(row.sessions) + " phiên · " + countFormat.format(row.seen) +
+    " lượt xem · Nhớ " + countFormat.format(row.remembered) + " · Chưa nhớ " + countFormat.format(row.review) +
+    " · Chưa đánh giá " + countFormat.format(row.unrated) : "";
+  drawTrend();
+}
+function renderTrend() {
+  if (!historyReady) return;
+  trendModel = summarizeStudyHistory(historyRecords, trendSpan, localDay());
+  const {days, totals, rememberedRate} = trendModel;
+  $("trend-week").setAttribute("aria-pressed",String(trendSpan === 7));
+  $("trend-month").setAttribute("aria-pressed",String(trendSpan === 30));
+  $("trend-range").textContent = formatDay(days[0].day) + " – " + formatDay(days[days.length-1].day);
+  $("trend-sessions").textContent = countFormat.format(totals.sessions);
+  $("trend-seen").textContent = countFormat.format(totals.seen);
+  $("trend-rate").textContent = rememberedRate === null ? "—" : rememberedRate + "%";
+  $("trend-empty").hidden = totals.sessions !== 0;
+  $("trend-visual").hidden = totals.sessions === 0;
+  if (!days.some(day=>day.day===trendSelectedDay)) {
+    trendSelectedDay = [...days].reverse().find(day=>day.sessions)?.day ?? days[days.length-1].day;
+  }
+  const options = [...days].reverse().map(day => {
+    const option = document.createElement("option");
+    option.value = day.day;
+    option.textContent = formatDay(day.day) + " · " + countFormat.format(day.seen) + " lượt xem";
+    return option;
+  });
+  $("trend-day").replaceChildren(...options);
+  $("trend-day").value = trendSelectedDay;
+  renderTrendDay();
 }
 function renderHistory() {
   const list = $("history-list");
@@ -220,6 +309,7 @@ function renderHistory() {
   }
   list.replaceChildren(...children);
   $("history-status").textContent = historyRecords.length ? "Đã lưu " + historyRecords.length + " phiên ôn trên thiết bị." : "Chưa có phiên ôn đã lưu.";
+  renderTrend();
   renderHistoryControls();
 }
 async function inspectHistory() {
@@ -536,6 +626,9 @@ $("confirm-clear-history").addEventListener("click", async () => {
   finally { historyBusy = false; renderHistoryControls(); }
 });
 $("history-panel").addEventListener("toggle", () => { if ($("history-panel").open) void inspectHistory(); });
+$("trend-week").addEventListener("click", () => { trendSpan = 7; trendSelectedDay = ""; renderTrend(); });
+$("trend-month").addEventListener("click", () => { trendSpan = 30; trendSelectedDay = ""; renderTrend(); });
+$("trend-day").addEventListener("change", renderTrendDay);
 $("prev").addEventListener("click", () => move(-1));
 $("next").addEventListener("click", () => move(1));
 $("card").addEventListener("touchstart", event => {
